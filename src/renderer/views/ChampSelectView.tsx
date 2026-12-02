@@ -32,15 +32,22 @@ import {
 } from 'lucide-react';
 import { P3rButton } from '../components/p3r/P3rButton';
 import { P3rBadge } from '../components/p3r/P3rBadge';
+import { P3rViewHeader } from '../components/p3r/P3rViewHeader';
+import { getLocalSpellIcon } from '../assets/spells';
+import char2Img from '../../assets/p3r/char2.png';
 
 interface ChampSelectViewProps {
   settings: AppSettings;
   onSaveSettings: (settings: Partial<AppSettings>) => void;
+  patchVersion?: string;
+  displayPatch?: string;
 }
 
 export const ChampSelectView: React.FC<ChampSelectViewProps> = ({
   settings,
-  onSaveSettings
+  onSaveSettings,
+  patchVersion = '16.23.1',
+  displayPatch = '26.23',
 }) => {
   const [session, setSession] = useState<ChampSelectSession | null>(null);
   const [activeTab, setActiveTab] = useState<'live' | 'suggestions' | 'builds' | 'preferences'>('live');
@@ -107,11 +114,12 @@ export const ChampSelectView: React.FC<ChampSelectViewProps> = ({
 
     const tick = () => {
       const msLeft = Math.max(0, targetEnd - Date.now());
-      setRemainingSeconds(Math.ceil(msLeft / 1000));
+      const next = Math.ceil(msLeft / 1000);
+      setRemainingSeconds((prev) => (prev === next ? prev : next));
     };
 
     tick();
-    const timerInterval = setInterval(tick, 200);
+    const timerInterval = setInterval(tick, 500);
     return () => clearInterval(timerInterval);
   }, [session?.timer?.adjustedTimeLeftInPhase, session?.timer?.phase]);
 
@@ -194,12 +202,31 @@ export const ChampSelectView: React.FC<ChampSelectViewProps> = ({
     setImportMsg('Importando runas y build a League of Legends...');
     try {
       const targetOpponentId = (activeOpponentId && activeOpponentId > 0) ? activeOpponentId : 0;
-      const rec = getAccurateFallbackRecommendation({
-        championId: champToApply,
-        opponentId: targetOpponentId,
-        role: localRole,
-        patch: '26.20',
-      });
+      let rec: any = null;
+      if (window.api?.getMatchupAdvice) {
+        try {
+          rec = await window.api.getMatchupAdvice({
+            championId: champToApply,
+            opponentId: targetOpponentId,
+            role: localRole,
+            patch: displayPatch,
+            allies: session?.myTeam?.map((p) => extractPlayerChampionId(p, session)).filter((id) => id > 0) || [],
+            enemies: session?.theirTeam?.map((p) => extractPlayerChampionId(p, session)).filter((id) => id > 0) || [],
+            viewMode: targetOpponentId > 0 ? 'matchup' : 'general',
+            elo: settings?.opggTier || 'emerald_plus',
+          });
+        } catch {
+          rec = null;
+        }
+      }
+      if (!rec) {
+        rec = getAccurateFallbackRecommendation({
+          championId: champToApply,
+          opponentId: targetOpponentId,
+          role: localRole,
+          patch: displayPatch,
+        });
+      }
 
       const runesRec = rec.runesRecommendation || {
         primaryStyleId: 8000,
@@ -285,7 +312,7 @@ export const ChampSelectView: React.FC<ChampSelectViewProps> = ({
           const data = await window.api.getOpGgMatchup({
             championId: champId,
             role: pRole,
-            patch: '26.20',
+            patch: displayPatch,
             elo: settings.opggTier || 'emerald_plus',
           });
           if (data && Array.isArray(data.counters) && data.counters.length > 0) {
@@ -411,8 +438,18 @@ export const ChampSelectView: React.FC<ChampSelectViewProps> = ({
 
   return (
     <div className="space-y-6">
-      {/* Selector de sub-vistas Estilo Persona 3 Reload / Blitz */}
-      <div className="flex flex-wrap items-center gap-3 border-b-2 border-[#16335F] pb-3">
+      <P3rViewHeader
+        kicker="OPERACIÓN DRAFT"
+        title="SELECCIÓN DE CAMPEÓN"
+        subtitle="Detección automática de rol, counters OP.GG en tiempo real, auto-pick/ban y sincronización de runas e items."
+        ghostWord="DRAFT"
+        artSrc={char2Img}
+        badgeLabel={session ? 'SESIÓN EN VIVO' : 'EN ESPERA'}
+        badgeVariant={session ? 'green' : 'yellow'}
+      />
+
+      {/* Selector de sub-vistas Estilo Persona 3 Reload */}
+      <div className="flex flex-wrap items-center gap-3 border-b-2 border-[#184282] pb-3">
         <button
           onClick={() => setActiveTab('live')}
           className={`px-5 py-2 text-xs font-black tracking-wider transition-all duration-150 flex items-center space-x-2 transform -skew-x-8 cursor-pointer ${
@@ -487,6 +524,8 @@ export const ChampSelectView: React.FC<ChampSelectViewProps> = ({
           isMyPickTurn={isMyPickTurn}
           revealedEnemies={revealedEnemies}
           onHoverChampion={handleHover}
+          onBanChampion={(champId, lock) => (window.api as any)?.banChampion?.(champId, lock)}
+          patchVersion={patchVersion}
           onInspectChampionBuild={(champId, targetRole) => {
             setInspectedBuildTarget({ championId: champId, role: targetRole });
             setActiveTab('builds');
@@ -498,6 +537,9 @@ export const ChampSelectView: React.FC<ChampSelectViewProps> = ({
           initialOpponentId={activeOpponentId > 0 ? activeOpponentId : 24}
           initialRole={myChampionId > 0 && localRole !== 'FILL' ? localRole : inspectedBuildTarget.role}
           autoRun={true}
+          disableAutoImport={true}
+          patchVersion={patchVersion}
+          displayPatch={displayPatch}
           onOpponentChange={(opponentId) => setManualOpponentId(opponentId)}
         />
       ) : (
@@ -954,7 +996,7 @@ export const ChampSelectView: React.FC<ChampSelectViewProps> = ({
                         <span className="w-2 h-2 bg-[#00E5FF] transform rotate-45" />
                         <span>Esperando que el rival elija campeón para calcular counters directos. Mostrando mejores selecciones del meta para {localRole}:</span>
                       </div>
-                      <span className="text-[11px] font-mono text-[#00E5FF]">Parche 26.20</span>
+                      <span className="text-[11px] font-mono text-[#1CE8FF]">Parche {displayPatch}</span>
                     </div>
 
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -1160,8 +1202,23 @@ export const ChampSelectView: React.FC<ChampSelectViewProps> = ({
                           </div>
 
                           <div className="flex items-center space-x-1.5 font-mono text-[10px] text-[#7E9BB8]">
-                            <span className="bg-[#050E20] px-1.5 py-0.5 border border-[#16335F]">D:{p.spell1Id || '-'}</span>
-                            <span className="bg-[#050E20] px-1.5 py-0.5 border border-[#16335F]">F:{p.spell2Id || '-'}</span>
+                            {[p.spell1Id, p.spell2Id].map((spellId, sIdx) => {
+                              const iconUrl = spellId ? getLocalSpellIcon(spellId) : null;
+                              const keyLabel = sIdx === 0 ? 'D' : 'F';
+                              return iconUrl ? (
+                                <img
+                                  key={sIdx}
+                                  src={iconUrl}
+                                  alt={`${keyLabel}:${spellId}`}
+                                  title={`${keyLabel} (${spellId})`}
+                                  className="w-6 h-6 border border-[#184282] object-cover"
+                                />
+                              ) : (
+                                <span key={sIdx} className="bg-[#050E20] px-1.5 py-0.5 border border-[#16335F]">
+                                  {keyLabel}:{spellId || '-'}
+                                </span>
+                              );
+                            })}
                           </div>
                         </div>
                       );
@@ -1277,6 +1334,9 @@ export const ChampSelectView: React.FC<ChampSelectViewProps> = ({
                   initialOpponentId={activeOpponentId}
                   initialRole={localRole}
                   autoRun={myChampionId > 0}
+                  disableAutoImport={true}
+                  patchVersion={patchVersion}
+                  displayPatch={displayPatch}
                   onOpponentChange={(opponentId) => setManualOpponentId(opponentId)}
                 />
               </div>

@@ -290,5 +290,26 @@ describe('OpGgClient - Integración MCP oficial de OP.GG', () => {
       expect(meta.MIDDLE[0]).toHaveProperty('banRate');
       expect(meta.MIDDLE[0]).toHaveProperty('tier');
     });
+
+    it('usa parche 26.23 como fallback, traduce runa 8992 y usa caché en memoria sin dbService', async () => {
+      const client = new OpGgClient({ fetchImpl: mockFetch as any });
+      expect(client.resolverParche()).toBe('26.23');
+      expect((client as any).traducirRuna(8992)).toBe('Toque de la Muerte Ígnea');
+
+      await client.getLaneMatchupGuide({
+        championId: 901,
+        opponentId: 51,
+        role: 'BOTTOM',
+        patch: '26.23',
+      });
+      await client.getLaneMatchupGuide({
+        championId: 901,
+        opponentId: 51,
+        role: 'BOTTOM',
+        patch: '26.23',
+      });
+
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+    });
   });
 });

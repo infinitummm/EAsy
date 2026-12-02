@@ -25,6 +25,7 @@ import { formatFullPatchLabel } from '../../shared/patchUtils';
 import { ChampionInfo, obtenerTodosLosCampeones } from '../../shared/champions';
 import { P3rButton } from '../components/p3r/P3rButton';
 import { P3rBadge } from '../components/p3r/P3rBadge';
+import { P3rViewHeader } from '../components/p3r/P3rViewHeader';
 
 interface SettingsViewProps {
   settings: AppSettings;
@@ -36,6 +37,8 @@ interface SettingsViewProps {
   lastIpcEvent?: string;
   lastConnectionError?: string | null;
   onRefreshLcu?: () => void;
+  patchVersion?: string;
+  displayPatch?: string;
 }
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
@@ -47,7 +50,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   lastIpcTimestamp = '',
   lastIpcEvent = '',
   lastConnectionError = null,
-  onRefreshLcu
+  onRefreshLcu,
+  patchVersion: propPatchVersion = '16.23.1',
 }) => {
   const [riotKey, setRiotKey] = useState<string>(settings?.apiKeys?.riotApiKeyEncrypted || '');
   const [geminiKey, setGeminiKey] = useState<string>(settings?.apiKeys?.geminiApiKeyEncrypted || '');
@@ -66,7 +70,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [testingLcu, setTestingLcu] = useState<boolean>(false);
   const [lcuReport, setLcuReport] = useState<LcuDetectionReport | null>(null);
   const [savedSuccess, setSavedSuccess] = useState<boolean>(false);
-  const [patchVersion, setPatchVersion] = useState<string>('26.20');
+  const [patchVersion, setPatchVersion] = useState<string>(propPatchVersion || '16.23.1');
+  const [lowResourceMode, setLowResourceMode] = useState<boolean>(Boolean(settings?.lowResourceMode));
+  const [overlayEnabled, setOverlayEnabled] = useState<boolean>(settings?.overlayEnabled ?? true);
   const [championsCount, setChampionsCount] = useState<number>(() => obtenerTodosLosCampeones().length);
   const [catalogChampions, setCatalogChampions] = useState<ChampionInfo[]>(() => obtenerTodosLosCampeones());
   const [refreshingData, setRefreshingData] = useState<boolean>(false);
@@ -238,6 +244,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       opggTier,
       minMatchupSampleThreshold,
       allowAiChoiceTop3,
+      lowResourceMode,
+      overlayEnabled,
       leagueInstallationPath: leaguePath.trim(),
       apiKeys: {
         ...(settings?.apiKeys || {}),
@@ -256,24 +264,24 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   return (
     <div className="max-w-5xl mx-auto space-y-6 select-none pb-8">
-      {/* Cabecera */}
-      <header className="flex justify-between items-center border-b-2 border-[#16335F] pb-4">
-        <div>
-          <h2 className="text-3xl font-black text-white tracking-wider flex items-center space-x-2 font-p3r uppercase">
-            <span>AJUSTES</span>
-          </h2>
-          <p className="text-xs text-[#7E9BB8] mt-0.5">Preferencias y configuración de la aplicación.</p>
-        </div>
-
-        <P3rButton
-          variant="cyan"
-          size="lg"
-          onClick={handleSaveAll}
-          icon={savedSuccess ? <Check className="w-4 h-4 text-[#030814]" /> : <Save className="w-4 h-4 text-[#030814]" />}
-        >
-          {savedSuccess ? 'Guardado' : 'Guardar'}
-        </P3rButton>
-      </header>
+      <P3rViewHeader
+        kicker="SISTEMA SEES"
+        title="AJUSTES Y RENDIMIENTO"
+        subtitle="Preferencias de auto-pick/ban, filtro OP.GG, modo ultra-ligero y diagnóstico del cliente LCU."
+        ghostWord="CONFIG"
+        badgeLabel={lowResourceMode ? 'MODO ECO ACTIVO' : 'ESTÁNDAR P3R'}
+        badgeVariant={lowResourceMode ? 'green' : 'cyan'}
+        actions={
+          <P3rButton
+            variant="cyan"
+            size="lg"
+            onClick={handleSaveAll}
+            icon={savedSuccess ? <Check className="w-4 h-4 text-[#020A1B]" /> : <Save className="w-4 h-4 text-[#020A1B]" />}
+          >
+            {savedSuccess ? 'Guardado' : 'Guardar todo'}
+          </P3rButton>
+        }
+      />
 
       {/* Clave de Riot (Opcional) */}
       <div className="bg-[#050E20] p-6 border-2 border-[#16335F] p3r-bevel p3r-shadow-hard space-y-3">
@@ -532,6 +540,69 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
       </div>
 
+      {/* Rendimiento y Modo Ultra-Ligero */}
+      <div className="bg-[#061430] p-6 border-2 border-[#184282] p3r-bevel p3r-shadow-hard space-y-4">
+        <div className="flex justify-between items-start">
+          <div>
+            <h3 className="text-base font-black text-white flex items-center space-x-2 uppercase font-p3r tracking-wider">
+              <span className="w-2.5 h-2.5 bg-[#00F0A8] transform rotate-45"></span>
+              <span>Rendimiento y Modo Ultra-Ligero</span>
+            </h3>
+            <p className="text-xs text-[#7DA8D6] mt-1">
+              Minimiza uso de CPU/RAM mientras juegas o cuando League of Legends está abierto en segundo plano.
+            </p>
+          </div>
+          <P3rBadge
+            label={lowResourceMode ? 'MODO ECO ON' : 'FLUIDO'}
+            variant={lowResourceMode ? 'green' : 'cyan'}
+          />
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <label className="bg-[#020A1B] p-4 border border-[#184282] hover:border-[#1CE8FF] p3r-cut-tr flex items-start space-x-3 cursor-pointer transition-colors">
+            <input
+              type="checkbox"
+              checked={lowResourceMode}
+              onChange={(e) => {
+                const next = e.target.checked;
+                setLowResourceMode(next);
+                onSaveSettings({ lowResourceMode: next });
+              }}
+              className="w-4 h-4 mt-0.5 accent-[#00F0A8]"
+            />
+            <div>
+              <div className="text-xs font-black text-white uppercase font-p3r-head">
+                Modo Ultra-Ligero (Eco CPU/GPU)
+              </div>
+              <p className="text-[11px] text-[#7DA8D6] mt-1">
+                Desactiva animaciones decorativas, sombras pesadas y fondo geométrico para máximo rendimiento en PC modestos.
+              </p>
+            </div>
+          </label>
+
+          <label className="bg-[#020A1B] p-4 border border-[#184282] hover:border-[#1CE8FF] p3r-cut-tr flex items-start space-x-3 cursor-pointer transition-colors">
+            <input
+              type="checkbox"
+              checked={overlayEnabled}
+              onChange={(e) => {
+                const next = e.target.checked;
+                setOverlayEnabled(next);
+                onSaveSettings({ overlayEnabled: next });
+              }}
+              className="w-4 h-4 mt-0.5 accent-[#1CE8FF]"
+            />
+            <div>
+              <div className="text-xs font-black text-white uppercase font-p3r-head">
+                Overlay &amp; OCR de Aumentos (Arena / ARAM Caos)
+              </div>
+              <p className="text-[11px] text-[#7DA8D6] mt-1">
+                Solo captura pantalla durante partidas de Arena o ARAM Caos. Desactívalo si juegas solo Grieta del Invocador para 0% consumo de captura.
+              </p>
+            </div>
+          </label>
+        </div>
+      </div>
+
       {/* Datos del Juego y Catálogo */}
       <div className="bg-[#050E20] p-6 border-2 border-[#16335F] p3r-bevel p3r-shadow-hard space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -730,24 +801,33 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     />
                   </div>
 
-                  {lcuReport.testSteps && lcuReport.testSteps.length > 0 && (
+                  {((lcuReport as any).steps || lcuReport.testSteps || []).length > 0 && (
                     <div className="space-y-1.5">
-                      {lcuReport.testSteps.map((ts, idx) => (
-                        <div
-                          key={idx}
-                          className={`p-2.5 text-xs border p3r-cut-tr ${
-                            ts.status === 'success'
-                              ? 'bg-[#031A12] border-[#00E676] text-[#00E676]'
-                              : 'bg-[#2A050A] border-[#FF1744] text-[#FF1744]'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between font-bold">
-                            <span>{ts.name}</span>
-                            <span className="text-[10px] uppercase font-mono">{ts.status}</span>
+                      {((lcuReport as any).steps || lcuReport.testSteps || []).map((ts: any, idx: number) => {
+                        const ok = ts.status === 'success' || ts.success === true;
+                        const statusLabel = ts.status || (ok ? 'OK' : 'FAIL');
+                        const summaryText = ts.summary || ts.details || ts.commandOrPath || '';
+                        return (
+                          <div
+                            key={idx}
+                            className={`p-2.5 text-xs border p3r-cut-tr ${
+                              ok
+                                ? 'bg-[#031A12] border-[#00E676] text-[#00E676]'
+                                : 'bg-[#2A050A] border-[#FF1744] text-[#FF1744]'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between font-bold">
+                              <span>{ts.name || `Paso ${ts.step || idx + 1}`}</span>
+                              <span className="text-[10px] uppercase font-mono">{statusLabel}</span>
+                            </div>
+                            {summaryText && (
+                              <div className="text-[11px] text-[#CBD5E1] mt-0.5 font-mono break-all">
+                                {summaryText}
+                              </div>
+                            )}
                           </div>
-                          <div className="text-[11px] text-[#CBD5E1] mt-0.5">{ts.summary}</div>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   )}
                 </div>

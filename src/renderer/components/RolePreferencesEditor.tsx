@@ -829,20 +829,22 @@ export const RolePreferencesEditor: React.FC<RolePreferencesEditorProps> = React
           <button
             key={r.id}
             onClick={() => setSelectedRole(r.id)}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all flex items-center space-x-1.5 ${
+            className={`px-3.5 py-1.5 text-xs font-p3r-head font-black uppercase tracking-wider transform -skew-x-10 transition-all flex items-center space-x-1.5 cursor-pointer ${
               selectedRole === r.id
-                ? 'bg-[#00D4FF]/20 text-[#00F0FF] border border-[#00D4FF]/60 shadow-[0_0_12px_rgba(0,212,255,0.25)]'
-                : 'bg-[#0A1428] text-neutral-400 hover:text-white border border-[#1E282D]'
+                ? 'bg-[#1CE8FF] text-[#020A1B] border-l-4 border-[#0B5CFF] p3r-shadow-blue'
+                : 'bg-[#061430] text-[#7DA8D6] hover:text-white border border-[#184282] hover:border-[#1CE8FF]'
             }`}
           >
-            <span>{r.icon}</span>
-            <span>{r.label}</span>
+            <span className="transform skew-x-10 inline-flex items-center space-x-1.5">
+              <span>{r.icon}</span>
+              <span>{r.label}</span>
+            </span>
           </button>
         ))}
       </div>
 
       {/* Formulario de Configuración del Rol Seleccionado */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-5 bg-[#070D19]/80 p-4 rounded-xl border border-[#1E282D]">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-5 bg-[#040E24] p-5 p3r-bevel-sm border-2 border-[#184282]">
         {/* Columna 1: Campeones Preferidos */}
         <div className="space-y-2">
           <div className="flex items-center justify-between">
@@ -961,8 +963,8 @@ export const RolePreferencesEditor: React.FC<RolePreferencesEditorProps> = React
             />
           </div>
 
-          <div className="bg-[#0A1428] p-2.5 rounded-lg border border-[#1E282D] text-[11px] text-neutral-400 flex items-start space-x-2 mt-2">
-            <AlertCircle className="w-4 h-4 text-[#00D4FF] shrink-0 mt-0.5" />
+          <div className="bg-[#020A1B] p-2.5 p3r-cut-tr border border-[#184282] text-[11px] text-[#7DA8D6] flex items-start space-x-2 mt-2">
+            <AlertCircle className="w-4 h-4 text-[#1CE8FF] shrink-0 mt-0.5" />
             <span>
               Al comenzar la fase de selección, estos hechizos se asignarán automáticamente según el rol que te asigne el cliente.
             </span>

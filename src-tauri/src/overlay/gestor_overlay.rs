@@ -6,6 +6,7 @@
 
 use crate::ocr::detector_aumentos_pantalla::{ResultadoCartaOcr, ResultadoEscaneoAugments};
 use serde::{Deserialize, Serialize};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -42,6 +43,7 @@ impl Default for OverlayState {
 pub struct GestorOverlay {
     app_handle: AppHandle,
     estado: Arc<Mutex<OverlayState>>,
+    reanalyze_requested: Arc<AtomicBool>,
 }
 
 impl GestorOverlay {
@@ -49,7 +51,16 @@ impl GestorOverlay {
         Self {
             app_handle,
             estado: Arc::new(Mutex::new(OverlayState::default())),
+            reanalyze_requested: Arc::new(AtomicBool::new(false)),
         }
+    }
+
+    pub fn solicitar_reanalisis(&self) {
+        self.reanalyze_requested.store(true, Ordering::SeqCst);
+    }
+
+    pub fn consumir_reanalisis(&self) -> bool {
+        self.reanalyze_requested.swap(false, Ordering::SeqCst)
     }
 
     pub fn obtener_estado(&self) -> OverlayState {
@@ -58,6 +69,9 @@ impl GestorOverlay {
 
     pub fn set_campeon_y_modo(&self, champion_id: i64, champion_name: &str, mode: &str) {
         let mut st = self.estado.lock().unwrap();
+        if st.champion_id == champion_id && st.champion_name == champion_name && st.mode == mode {
+            return;
+        }
         st.champion_id = champion_id;
         st.champion_name = champion_name.to_string();
         st.mode = mode.to_string();
@@ -69,6 +83,9 @@ impl GestorOverlay {
 
     pub fn set_modo(&self, mode: &str) {
         let mut st = self.estado.lock().unwrap();
+        if st.mode == mode {
+            return;
+        }
         st.mode = mode.to_string();
         let clon = st.clone();
         drop(st);

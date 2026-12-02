@@ -57,15 +57,16 @@ export const ApplyRunesButton: React.FC<ApplyRunesButtonProps> = ({
       <button
         onClick={handleApply}
         disabled={loading}
-        className={`px-4 py-2.5 rounded-lg font-medium text-sm transition-all duration-150 flex items-center space-x-2 shadow-md ${
+        className={`px-4 py-2.5 font-p3r-head font-black text-xs uppercase tracking-wider transition-all duration-150 flex items-center space-x-2 transform -skew-x-10 cursor-pointer ${
           status === 'success'
-            ? 'bg-emerald-600 text-white hover:bg-emerald-500 shadow-emerald-900/30'
+            ? 'bg-[#00F0A8] text-[#020A1B] border-l-4 border-white p3r-shadow-hard'
             : status === 'error'
-            ? 'bg-rose-700 text-white hover:bg-rose-600 shadow-rose-900/30'
-            : 'bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-neutral-950 font-semibold shadow-amber-950/20 active:scale-[0.98]'
+            ? 'bg-[#FF2352] text-white border-l-4 border-white p3r-shadow-crimson'
+            : 'bg-gradient-to-r from-[#FFFFFF] via-[#C6F8FF] to-[#1CE8FF] hover:to-[#5DF4FF] text-[#020A1B] border-l-4 border-[#0B5CFF] p3r-shadow-blue'
         } ${loading ? 'opacity-70 cursor-not-allowed' : ''}`}
         title="Inyecta instantáneamente esta página de runas al cliente oficial de League of Legends"
       >
+        <span className="transform skew-x-10 inline-flex items-center space-x-2">
         {loading ? (
           <>
             <svg className="animate-spin -ml-1 mr-2 h-4 w-4 text-current" fill="none" viewBox="0 0 24 24">
@@ -90,12 +91,13 @@ export const ApplyRunesButton: React.FC<ApplyRunesButtonProps> = ({
           </>
         ) : (
           <>
-            <svg className="w-4 h-4 text-neutral-950" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <svg className="w-4 h-4 text-[#020A1B]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M13 10V3L4 14h7v7l9-11h-7z" />
             </svg>
             <span>Importar Runas al Cliente</span>
           </>
         )}
+        </span>
       </button>
 
       {status === 'error' && errorMessage && (

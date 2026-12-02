@@ -9,7 +9,7 @@ pub mod servicios;
 use bd::AlmacenamientoBd;
 use comandos::*;
 use lcu::{
-    ejecutar_deteccion_lcu, iniciar_tarea_websocket_lcu, ClienteLcu, ClientePartidaVivo,
+    ejecutar_deteccion_lcu_ligera, iniciar_tarea_websocket_lcu, ClienteLcu, ClientePartidaVivo,
 };
 use modos::ServicioAumentosModo;
 use ocr::detector_panel_aumentos::{
@@ -27,7 +27,6 @@ use std::sync::Arc;
 use std::time::Duration;
 use tauri::{Emitter, Manager};
 
-#[cfg_attr(mobile, tauri::mobile_entry_point)]
 #[cfg(target_os = "windows")]
 fn asegurar_instancia_unica() {
     use std::os::windows::process::CommandExt;
@@ -62,11 +61,17 @@ fn existe_ventana_juego_lol() -> bool {
     false
 }
 
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     #[cfg(target_os = "windows")]
     asegurar_instancia_unica();
 
     let bd = AlmacenamientoBd::abrir_por_defecto().unwrap_or_else(|_| AlmacenamientoBd::abrir_en_memoria().unwrap());
+    let http_client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(12))
+        .pool_max_idle_per_host(4)
+        .build()
+        .unwrap_or_else(|_| reqwest::Client::new());
     let lcu_cliente = ClienteLcu::nuevo();
     let partida_vivo = ClientePartidaVivo::nuevo();
     let servicio_modos = ServicioAumentosModo::nuevo(bd.clone());
@@ -75,12 +80,30 @@ pub fn run() {
 
     #[cfg(desktop)]
     {
-        builder = builder.plugin(tauri_plugin_global_shortcut::Builder::new().build());
+        use tauri_plugin_global_shortcut::{Code, Modifiers, Shortcut, ShortcutState};
+        let overlay_shortcut = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::KeyO);
+        builder = builder.plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(move |app, sc, event| {
+                    if sc == &overlay_shortcut && event.state() == ShortcutState::Pressed {
+                        if let Some(st) = app.try_state::<EstadoApp>() {
+                            st.gestor_overlay.toggle();
+                        }
+                    }
+                })
+                .build(),
+        );
     }
 
     builder
         .setup(move |app| {
             let handle = app.handle().clone();
+            #[cfg(desktop)]
+            {
+                use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut};
+                let overlay_shortcut = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::KeyO);
+                let _ = app.global_shortcut().register(overlay_shortcut);
+            }
             let gestor_overlay = GestorOverlay::nuevo(handle.clone());
 
             let gestor_ajustes = Arc::new(GestorAjustes::nuevo(bd.clone()));
@@ -99,6 +122,7 @@ pub fn run() {
 
             let estado_app = EstadoApp {
                 bd: bd.clone(),
+                http_client: http_client.clone(),
                 lcu_cliente: lcu_cliente.clone(),
                 partida_vivo: partida_vivo.clone(),
                 servicio_modos: servicio_modos.clone(),
@@ -124,26 +148,51 @@ pub fn run() {
                 let _ = overlay_w.set_ignore_cursor_events(true);
             }
 
-            // Iniciar ciclo de sondeo en segundo plano (LCU + LiveClient + Detección visual xcap)
+            // Iniciar ciclo adaptativo de bajo consumo en segundo plano
             let lcu_c = lcu_cliente.clone();
             let vivo_c = partida_vivo.clone();
             let gestor_o = gestor_overlay.clone();
+            let gestor_aj_c = gestor_ajustes.clone();
             let handle_c = handle.clone();
 
             tauri::async_runtime::spawn(async move {
                 let mut ticks: u64 = 0;
                 let mut en_partida = false;
                 let mut ultimos_hashes_titulos: [u64; 3] = [0, 0, 0];
+                let mut ultimo_ps_check = std::time::Instant::now() - Duration::from_secs(30);
 
                 loop {
-                    let espera_ms = if gestor_o.obtener_estado().visible { 150 } else if en_partida { 300 } else { 750 };
+                    let ajustes_actuales = gestor_aj_c.obtener().await;
+                    let estado_overlay = gestor_o.obtener_estado();
+                    let modo_actual = estado_overlay.mode.as_str();
+                    let es_modo_aumentos = matches!(modo_actual, "arena" | "aram_mayhem");
+
+                    let espera_ms = if estado_overlay.visible {
+                        200
+                    } else if en_partida && es_modo_aumentos && ajustes_actuales.overlay_enabled {
+                        450
+                    } else if en_partida {
+                        2500
+                    } else if lcu_c.esta_conectado().await {
+                        1500
+                    } else {
+                        3000
+                    };
                     tokio::time::sleep(Duration::from_millis(espera_ms)).await;
                     ticks += 1;
 
-                    // 1. Detección y validación periódica de LCU
+                    // 1. Detección ligera sin lanzar PowerShell en bucle cuando LoL está cerrado
                     if !lcu_c.esta_conectado().await {
-                        if ticks.is_multiple_of(3) {
-                            let reporte = ejecutar_deteccion_lcu(None);
+                        let ruta_manual = ajustes_actuales.league_installation_path.clone();
+                        let permitir_ps = ultimo_ps_check.elapsed() >= Duration::from_secs(15);
+                        if permitir_ps {
+                            ultimo_ps_check = std::time::Instant::now();
+                        }
+                        let reporte = tauri::async_runtime::spawn_blocking(move || {
+                            ejecutar_deteccion_lcu_ligera(ruta_manual.as_deref(), permitir_ps)
+                        })
+                        .await;
+                        if let Ok(reporte) = reporte {
                             if reporte.success {
                                 if let Some(creds) = reporte.credentials {
                                     lcu_c.actualizar_credenciales(Some(creds)).await;
@@ -155,8 +204,7 @@ pub fn run() {
                                 let _ = handle_c.emit("lcu:permission-error", true);
                             }
                         }
-                    } else if ticks.is_multiple_of(6) {
-                        // Conexión activa: validar periódicamente cada ~2s
+                    } else if ticks % 4 == 0 {
                         let _ = lcu_c.validar_conexion().await;
                         if lcu_c.obtener_modo_actual().await.is_none() {
                             if let Some(m) = lcu::detectar_modo_en_lcu(&lcu_c).await {
@@ -167,40 +215,48 @@ pub fn run() {
                         }
                     }
 
-                    // 2. Detección multi-nivel de partida en vivo
-                    let snap = vivo_c.obtener_instantanea().await;
+                    // 2. Solo consultar Live Client Data (127.0.0.1:2999) si la ventana del juego está abierta
                     let ventana_lol_activa = existe_ventana_juego_lol();
-
-                    if snap.activo {
+                    if ventana_lol_activa {
                         en_partida = true;
-                        if let Some(j) = &snap.jugador {
-                            let champ_nombre = j.champion_name.as_deref().unwrap_or("Desconocido");
-                            let champ_id = crate::lcu::resolver_id_campeon_por_nombre(champ_nombre);
-                            let modo_final = snap.modo.as_deref().unwrap_or("aram_mayhem");
-                            gestor_o.set_campeon_y_modo(champ_id, champ_nombre, modo_final);
+                        let snap = vivo_c.obtener_instantanea().await;
+                        if snap.activo {
+                            if let Some(j) = &snap.jugador {
+                                let champ_nombre = j.champion_name.as_deref().unwrap_or("Desconocido");
+                                let champ_id = crate::lcu::resolver_id_campeon_por_nombre(champ_nombre);
+                                let modo_final = snap.modo.as_deref().unwrap_or("aram_mayhem");
+                                gestor_o.set_campeon_y_modo(champ_id, champ_nombre, modo_final);
 
-                            if champ_id > 0 && ticks % 15 == 1 {
-                                let s_modos = servicio_modos.clone();
-                                let champ_nom_clon = champ_nombre.to_string();
-                                let m_clon = modo_final.to_string();
-                                tokio::spawn(async move {
-                                    let _ = s_modos.obtener_aumentos_campeon(champ_id, &champ_nom_clon, &m_clon, None).await;
-                                });
+                                if champ_id > 0 && matches!(modo_final, "arena" | "aram_mayhem") && ticks % 20 == 1 {
+                                    let s_modos = servicio_modos.clone();
+                                    let champ_nom_clon = champ_nombre.to_string();
+                                    let m_clon = modo_final.to_string();
+                                    tokio::spawn(async move {
+                                        let _ = s_modos.obtener_aumentos_campeon(champ_id, &champ_nom_clon, &m_clon, None).await;
+                                    });
+                                }
                             }
-                        }
-                    } else if ventana_lol_activa {
-                        en_partida = true;
-                        // Si la API local 2999 tarda en iniciar, garantizar modo por defecto ARAM Caos
-                        let st = gestor_o.obtener_estado();
-                        if st.mode.is_empty() {
-                            gestor_o.set_modo("aram_mayhem");
+                        } else {
+                            let st = gestor_o.obtener_estado();
+                            if st.mode.is_empty() {
+                                gestor_o.set_modo("aram_mayhem");
+                            }
                         }
                     } else {
                         en_partida = false;
                     }
 
-                    // 3. Si la partida está en curso en ARAM Caos o Arena, evaluar visualmente la presencia de las 3 cartas
-                    if en_partida {
+                    // 3. Captura xcap y OCR SOLO en modos Arena / ARAM Caos cuando el overlay está habilitado
+                    let modo_refrescado = gestor_o.obtener_estado().mode;
+                    let debe_escanear_ocr = en_partida
+                        && ajustes_actuales.overlay_enabled
+                        && matches!(modo_refrescado.as_str(), "arena" | "aram_mayhem");
+
+                    if gestor_o.consumir_reanalisis() {
+                        ultimos_hashes_titulos = [0, 0, 0];
+                    }
+
+                    if debe_escanear_ocr {
                         let capturado = tauri::async_runtime::spawn_blocking(|| {
                             // Prioridad 1: Capturar directamente los píxeles de la ventana de LoL
                             if let Ok(windows) = xcap::Window::all() {
@@ -459,6 +515,9 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            app_get_version,
+            opgg_cache_get,
+            opgg_cache_set,
             overlay_show,
             overlay_hide,
             overlay_toggle,
@@ -474,6 +533,7 @@ pub fn run() {
             lcu_get_champ_select_session,
             lcu_get_pickable_champions,
             lcu_hover_champion,
+            lcu_ban_champion,
             lcu_apply_runes,
             lcu_apply_build,
             lcu_clean_app_assets,

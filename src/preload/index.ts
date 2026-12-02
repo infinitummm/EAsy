@@ -34,8 +34,12 @@ export const api = {
     ipcRenderer.invoke(IPC_CHANNELS.LCU_GET_AUTO_ACCEPT_STATUS),
   getPickableChampions: (): Promise<number[]> =>
     ipcRenderer.invoke(IPC_CHANNELS.LCU_GET_PICKABLE_CHAMPIONS),
-  hoverChampion: (championId: number): Promise<{ success: boolean; error?: string }> =>
-    ipcRenderer.invoke(IPC_CHANNELS.LCU_HOVER_CHAMPION, championId),
+  getChampSelectSession: (): Promise<any> =>
+    ipcRenderer.invoke(IPC_CHANNELS.LCU_GET_CHAMP_SELECT_SESSION),
+  hoverChampion: (championId: number, actionType?: 'pick' | 'ban'): Promise<{ success: boolean; error?: string }> =>
+    ipcRenderer.invoke(IPC_CHANNELS.LCU_HOVER_CHAMPION, actionType ? { championId, actionType } : championId),
+  banChampion: (championId: number, lock = false): Promise<{ success: boolean; error?: string }> =>
+    ipcRenderer.invoke('lcu:ban-champion', { championId, lock }),
   applyRunes: (page: RunePage): Promise<{ success: boolean; error?: string }> =>
     ipcRenderer.invoke(IPC_CHANNELS.LCU_APPLY_RUNES, page),
   applyBuild: (params: { championId: number; championKey?: string; opponentId?: number; role?: Role; title?: string; build: any }): Promise<{ success: boolean; filePath?: string; lcuApplied?: boolean; error?: string }> =>
@@ -64,6 +68,8 @@ export const api = {
     ipcRenderer.invoke(IPC_CHANNELS.PATCH_DIFF_GET, patch),
   getGroundingQuota: () =>
     ipcRenderer.invoke(IPC_CHANNELS.AI_GET_GROUNDING_QUOTA),
+  getLaneMetaChampions: (forceRefresh?: boolean): Promise<any> =>
+    ipcRenderer.invoke('opgg:get-lane-meta', forceRefresh),
   getOpGgMatchup: (params: { championId: number; opponentId?: number; role: Role; patch?: string; elo?: string; forceRefresh?: boolean; viewMode?: 'general' | 'matchup' }) =>
     ipcRenderer.invoke(IPC_CHANNELS.OPGG_GET_MATCHUP, params),
   cleanAppAssets: () =>

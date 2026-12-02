@@ -1,151 +1,102 @@
-import React, { useState } from 'react';
-import { AppSettings } from '../../shared/types';
-import { Shield, Sparkles, ChevronRight, Gamepad2, Database } from 'lucide-react';
-import { APP_NAME } from '../../shared/constants';
+import React from 'react';
+import { X, Sword, BookOpen, Settings, Sparkles } from 'lucide-react';
 import { P3rButton } from './p3r/P3rButton';
 import { P3rBadge } from './p3r/P3rBadge';
-import logoUrl from '../assets/logo.png';
 
 interface OnboardingModalProps {
-  settings: AppSettings;
-  onComplete: (updated: Partial<AppSettings>) => void;
-  lcuConnected: boolean;
+  isOpen: boolean;
+  onClose: () => void;
+  onGoToSettings?: () => void;
 }
 
 export const OnboardingModal: React.FC<OnboardingModalProps> = ({
-  settings,
-  onComplete,
-  lcuConnected,
+  isOpen,
+  onClose,
+  onGoToSettings,
 }) => {
-  const [selectedElo, setSelectedElo] = useState(settings.opggTier || 'emerald_plus');
-  const [locale, setLocale] = useState(settings.preferredLocale || 'es_MX');
-
-  const handleFinish = () => {
-    onComplete({
-      onboardingCompleted: true,
-      opggTier: selectedElo as any,
-      preferredLocale: locale,
-      autoChampSelect: {
-        ...settings.autoChampSelect,
-        autoPick: false,
-      },
-    });
-  };
+  if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#02050E]/85 p-4 select-none">
-      <div className="bg-[#050E20] border-2 border-[#16335F] max-w-lg w-full p-6 p3r-shadow-hard-lg space-y-5 text-white relative p3r-bevel">
-        {/* Cabecera */}
-        <div className="text-center space-y-2 border-b-2 border-[#16335F] pb-4">
-          <div className="flex justify-center mb-1">
-            <img
-              src={logoUrl}
-              alt="EAsy Logo"
-              className="w-16 h-16 object-contain rounded-xl p3r-shadow-blue border-2 border-[#00E5FF]/40 shadow-xl"
-            />
-          </div>
-          <h2 className="text-2xl font-black tracking-wider text-white uppercase font-p3r">
-            Bienvenido a {APP_NAME}
-          </h2>
-          <p className="text-xs text-[#7E9BB8] max-w-md mx-auto">
-            Configuración inicial para tus partidas.
-          </p>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#020A1B]/85 p-4">
+      <div className="w-full max-w-lg bg-[#061430] border-2 border-[#1CE8FF] p3r-bevel p3r-shadow-cyan p-6 relative overflow-hidden">
+        <div
+          className="absolute right-4 -bottom-4 text-7xl font-black font-p3r uppercase text-[#0B5CFF]/15 pointer-events-none select-none"
+          aria-hidden="true"
+        >
+          START
         </div>
 
-        {/* Puntos Clave */}
-        <div className="space-y-3 bg-[#030814] p-4 border border-[#16335F] text-xs p3r-cut-tr">
-          <div className="flex items-start space-x-3">
-            <Database className="w-4 h-4 text-[#00E5FF] mt-0.5 shrink-0" />
-            <div>
-              <strong className="text-white block font-p3r-head uppercase text-[11px] tracking-wider">
-                Datos de Partida
-              </strong>
-              <span className="text-[#7E9BB8] leading-relaxed block mt-0.5">
-                Se sincronizan directamente con tu cliente de League of Legends.
-              </span>
-            </div>
-          </div>
-
-          <div className="flex items-start space-x-3 pt-2 border-t border-[#16335F]/60">
-            <Shield className="w-4 h-4 text-[#00E676] mt-0.5 shrink-0" />
-            <div>
-              <strong className="text-white block font-p3r-head uppercase text-[11px] tracking-wider">
-                Selección de Campeón
-              </strong>
-              <span className="text-[#7E9BB8] leading-relaxed block mt-0.5">
-                El bloqueo automático está desactivado por defecto. Puedes activarlo en Ajustes.
-              </span>
-            </div>
-          </div>
-
-          <div className="flex items-start space-x-3 pt-2 border-t border-[#16335F]/60">
-            <Sparkles className="w-4 h-4 text-[#FFE277] mt-0.5 shrink-0" />
-            <div>
-              <strong className="text-white block font-p3r-head uppercase text-[11px] tracking-wider">
-                Estadísticas de OP.GG
-              </strong>
-              <span className="text-[#7E9BB8] leading-relaxed block mt-0.5">
-                Runas, objetos y enfrentamientos basados en datos competitivos de OP.GG.
-              </span>
-            </div>
-          </div>
-        </div>
-
-        {/* Estado del Cliente */}
-        <div className="flex items-center justify-between p-3.5 bg-[#030814] border border-[#16335F] p3r-cut-tr">
-          <span className="text-xs text-[#7E9BB8] uppercase font-bold tracking-wider font-p3r-head">
-            Cliente de LoL:
-          </span>
-          <P3rBadge
-            label={lcuConnected ? 'Conectado' : 'Esperando cliente...'}
-            variant={lcuConnected ? 'green' : 'yellow'}
-          />
-        </div>
-
-        {/* Preferencias Iniciales Rápidas */}
-        <div className="grid grid-cols-2 gap-4">
+        <div className="flex items-start justify-between mb-4 relative z-10">
           <div>
-            <label className="text-[10px] font-black text-[#7E9BB8] block mb-1 uppercase tracking-wider font-p3r-head">
-              Rango de referencia OP.GG
-            </label>
-            <select
-              value={selectedElo}
-              onChange={(e) => setSelectedElo(e.target.value as any)}
-              className="w-full bg-[#030814] border border-[#16335F] focus:border-[#00E5FF] px-3 py-2 text-xs text-white focus:outline-none font-mono"
-            >
-              <option value="emerald_plus">Esmeralda +</option>
-              <option value="diamond_plus">Diamante +</option>
-              <option value="master_plus">Máster +</option>
-              <option value="all">Todos los rangos</option>
-            </select>
+            <div className="flex items-center space-x-2 mb-1">
+              <P3rBadge label="BIENVENIDO A EAsy 2.0" variant="cyan" />
+              <P3rBadge label="PARCHE 26.23" variant="green" />
+            </div>
+            <h2 className="font-p3r font-black text-2xl text-white uppercase tracking-wider">
+              GUÍA TÁCTICA RÁPIDA
+            </h2>
           </div>
-
-          <div>
-            <label className="text-[10px] font-black text-[#7E9BB8] block mb-1 uppercase tracking-wider font-p3r-head">
-              Idioma
-            </label>
-            <select
-              value={locale}
-              onChange={(e) => setLocale(e.target.value)}
-              className="w-full bg-[#030814] border border-[#16335F] focus:border-[#00E5FF] px-3 py-2 text-xs text-white focus:outline-none font-mono"
-            >
-              <option value="es_MX">Español (Latinoamérica)</option>
-              <option value="es_ES">Español (España)</option>
-              <option value="en_US">English</option>
-            </select>
-          </div>
-        </div>
-
-        {/* Botón Comenzar */}
-        <div className="pt-2">
-          <P3rButton
-            variant="cyan"
-            size="lg"
-            className="w-full justify-center"
-            onClick={handleFinish}
-            icon={<ChevronRight className="w-4 h-4 text-[#030814]" />}
+          <button
+            type="button"
+            onClick={onClose}
+            className="text-[#7DA8D6] hover:text-white p-1 cursor-pointer"
+            aria-label="Cerrar guía"
           >
-            Comenzar
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <div className="space-y-3 text-xs relative z-10">
+          <div className="bg-[#020A1B] border border-[#184282] p-3.5 p3r-cut-tr flex items-start space-x-3">
+            <Sword className="w-5 h-5 text-[#1CE8FF] shrink-0 mt-0.5" />
+            <div>
+              <h3 className="font-p3r font-black text-sm text-white uppercase">
+                1. Auto-Accept, Picks y Bans por Rol
+              </h3>
+              <p className="text-[#7DA8D6] mt-0.5">
+                Configura tus campeones preferidos, de respaldo y bloqueos prioritarios por línea. EAsy los ejecuta automáticamente cuando llega tu turno.
+              </p>
+            </div>
+          </div>
+
+          <div className="bg-[#020A1B] border border-[#184282] p-3.5 p3r-cut-tr flex items-start space-x-3">
+            <BookOpen className="w-5 h-5 text-[#FFD836] shrink-0 mt-0.5" />
+            <div>
+              <h3 className="font-p3r font-black text-sm text-white uppercase">
+                2. Runas y Builds en Vivo (OP.GG 26.23)
+              </h3>
+              <p className="text-[#7DA8D6] mt-0.5">
+                Al fijar campeón, consulta variantes reales de OP.GG y envía runas e items directo al cliente con un clic.
+              </p>
+            </div>
+          </div>
+
+          <div className="bg-[#020A1B] border border-[#184282] p-3.5 p3r-cut-tr flex items-start space-x-3">
+            <Sparkles className="w-5 h-5 text-[#00F0A8] shrink-0 mt-0.5" />
+            <div>
+              <h3 className="font-p3r font-black text-sm text-white uppercase">
+                3. Consumo Mínimo + Overlay Arena/ARAM
+              </h3>
+              <p className="text-[#7DA8D6] mt-0.5">
+                En <strong>Ajustes</strong> puedes activar el <em>Modo Ultra-Ligero</em> para PC modestos o alternar el overlay in-game con <kbd className="px-1 bg-[#061430] border border-[#184282] text-[#1CE8FF]">Ctrl+Shift+O</kbd>.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="mt-6 flex flex-wrap items-center justify-end gap-3 relative z-10">
+          {onGoToSettings && (
+            <P3rButton
+              variant="secondary"
+              size="md"
+              icon={<Settings className="w-4 h-4" />}
+              onClick={onGoToSettings}
+            >
+              CONFIGURAR ROLES
+            </P3rButton>
+          )}
+          <P3rButton variant="cyan" size="md" onClick={onClose}>
+            EMPEZAR AHORA
           </P3rButton>
         </div>
       </div>

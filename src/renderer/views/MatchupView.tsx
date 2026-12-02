@@ -15,7 +15,9 @@ interface MatchupViewProps {
   initialOpponentId?: number;
   initialRole?: Role;
   patchVersion?: string;
+  displayPatch?: string;
   autoRun?: boolean;
+  disableAutoImport?: boolean;
   onOpponentChange?: (opponentId: number) => void;
 }
 
@@ -23,14 +25,16 @@ export const MatchupView: React.FC<MatchupViewProps> = ({
   initialChampionId = 0,
   initialOpponentId = 24,  // Jax
   initialRole = 'TOP',
-  patchVersion = '16.20.1',
+  patchVersion = '16.23.1',
+  displayPatch: propDisplayPatch,
   autoRun = false,
+  disableAutoImport = false,
   onOpponentChange
 }) => {
   const [championId, setChampionId] = useState<number>(initialChampionId);
   const [opponentId, setOpponentId] = useState<number>(initialOpponentId);
   const [role, setRole] = useState<Role>(initialRole);
-  const [activePatch, setActivePatch] = useState<string>(patchVersion || '16.20.1');
+  const [activePatch, setActivePatch] = useState<string>(patchVersion || '16.23.1');
   const [isManualOpponent, setIsManualOpponent] = useState<boolean>(false);
   const [isManualChampion, setIsManualChampion] = useState<boolean>(false);
   const [isManualRole, setIsManualRole] = useState<boolean>(false);
@@ -38,7 +42,7 @@ export const MatchupView: React.FC<MatchupViewProps> = ({
   const [loading, setLoading] = useState(false);
   const [recommendation, setRecommendation] = useState<GeminiMatchupRecommendation | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [autoImportEnabled, setAutoImportEnabled] = useState<boolean>(true);
+  const [autoImportEnabled, setAutoImportEnabled] = useState<boolean>(!disableAutoImport);
   const [importStatus, setImportStatus] = useState<'idle' | 'importing' | 'success' | 'error'>('idle');
   const [importMsg, setImportMsg] = useState<string>('');
   const [showDebug, setShowDebug] = useState<boolean>(false);
@@ -500,8 +504,8 @@ export const MatchupView: React.FC<MatchupViewProps> = ({
 
       setRecommendation(res);
 
-      // Auto-importar automáticamente si está activado
-      if (autoImportEnabled) {
+      // Auto-importar automáticamente si está activado y no fue delegada a ChampSelectView
+      if (autoImportEnabled && !disableAutoImport) {
         await aplicarRunasYBuild(res, mode);
       }
     } catch (err: unknown) {
@@ -538,14 +542,14 @@ export const MatchupView: React.FC<MatchupViewProps> = ({
   return (
     <div className="space-y-6 select-none">
       {/* Cabecera y Parámetros Estilo Persona 3 Reload */}
-      <div className="bg-[#050E20] border-2 border-[#16335F] p-6 p3r-bevel p3r-shadow-hard relative">
+      <div className="bg-[#061430] border-2 border-[#184282] p-6 p3r-bevel p3r-shadow-hard relative">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
             <div className="flex items-center space-x-2 mb-2">
-              <span className="px-2.5 py-0.5 bg-[#0066FF] text-white text-[10px] font-black tracking-widest uppercase transform -skew-x-8 font-p3r-head p3r-shadow-blue border-l-2 border-white">
-                <span className="transform skew-x-8 inline-block">ENFRENTAMIENTO</span>
+              <span className="px-2.5 py-0.5 bg-[#0B5CFF] text-white text-[10px] font-black tracking-widest uppercase transform -skew-x-10 font-p3r-head p3r-shadow-blue border-l-2 border-white">
+                <span className="transform skew-x-10 inline-block">INTELIGENCIA META</span>
               </span>
-              <P3rBadge label="PARCHE 26.20" variant="cyan" />
+              <P3rBadge label={`PARCHE ${propDisplayPatch || formatDisplayPatch(activePatch)}`} variant="cyan" />
             </div>
 
             <h2 className="text-2xl font-black text-white tracking-wider font-p3r uppercase">
@@ -941,14 +945,23 @@ export const MatchupView: React.FC<MatchupViewProps> = ({
               </button>
             </div>
 
-            {/* Aviso transparente si no se utilizó Grounding en vivo por cuota */}
-            {!recommendation.groundingUsed && (
-              <div className="bg-[#11223F] p-2.5 rounded border border-[#1E355B] text-[11px] text-[#CBD5E1] flex items-center space-x-2">
-                <span className="text-sm">ℹ️</span>
+            {/* Estado de Fuente OP.GG o Grounding */}
+            {recommendation.dataSource === 'opgg' || Boolean(recommendation.opggData) ? (
+              <div className="bg-[#041D35] p-2.5 p3r-cut-tr border border-[#1CE8FF]/45 text-[11px] text-[#C6F8FF] flex items-center space-x-2">
+                <span className="w-2 h-2 bg-[#1CE8FF] transform rotate-45 shrink-0" />
                 <span>
-                  <strong>Transparencia de cuota:</strong> Búsqueda web en vivo no ejecutada por límite de cuota en nivel gratuito (HTTP 429). Se garantizan datos reales del parche mediante Data Dragon determinista y tus partidas locales.
+                  <strong>OP.GG EN VIVO • PARCHE {propDisplayPatch || formatDisplayPatch(activePatch)}:</strong> Datos de runas, orden de habilidades y objetos sincronizados sin consumo de cuota IA.
                 </span>
               </div>
+            ) : (
+              !recommendation.groundingUsed && (
+                <div className="bg-[#061430] p-2.5 p3r-cut-tr border border-[#184282] text-[11px] text-[#C6F8FF] flex items-center space-x-2">
+                  <span className="w-2 h-2 bg-[#FFD836] transform rotate-45 shrink-0" />
+                  <span>
+                    <strong>Modo determinista local:</strong> Búsqueda web IA no ejecutada; usando datos validados de Data Dragon y estadísticas del parche.
+                  </span>
+                </div>
+              )
             )}
 
             {/* Fuentes consultadas con enlaces clickeables */}
@@ -1199,7 +1212,7 @@ export const MatchupView: React.FC<MatchupViewProps> = ({
                                   const target = e.target as HTMLImageElement;
                                   if (!target.dataset.triedFallback) {
                                     target.dataset.triedFallback = 'true';
-                                    target.src = `https://ddragon.leagueoflegends.com/cdn/16.20.1/img/item/${itemId}.png`;
+                                    target.src = `https://ddragon.leagueoflegends.com/cdn/16.23.1/img/item/${itemId}.png`;
                                   }
                                 }}
                                 className="w-5 h-5 rounded border border-[#1E355B] bg-[#030814]"

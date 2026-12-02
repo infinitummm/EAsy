@@ -2,7 +2,9 @@ use std::fs;
 use std::io::Write;
 use std::path::PathBuf;
 
-/// Registra trazas de automatización en consola y en el archivo %APPDATA%\EAsy\automatizacion.log
+const MAX_LOG_BYTES: u64 = 512 * 1024; // 512 KB
+
+/// Registra trazas de automatización en %LOCALAPPDATA%\EAsy\logs\automatizacion.log con rotación automática
 pub fn registrar_automatizacion(mensaje: &str) {
     let duracion = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -12,14 +14,22 @@ pub fn registrar_automatizacion(mensaje: &str) {
 
     println!("[AUTOMATIZACION] {}", mensaje);
 
-    if let Ok(app_data) = std::env::var("APPDATA") {
-        for sub in &["proyecto-itero", "EAsy"] {
-            let dir = PathBuf::from(&app_data).join(sub);
-            let _ = fs::create_dir_all(&dir);
-            let ruta_archivo = dir.join("automatizacion.log");
-            if let Ok(mut archivo) = fs::OpenOptions::new().create(true).append(true).open(ruta_archivo) {
-                let _ = archivo.write_all(linea.as_bytes());
-            }
+    if let Ok(local_app_data) = std::env::var("LOCALAPPDATA").or_else(|_| std::env::var("APPDATA")) {
+        let dir = PathBuf::from(local_app_data).join("EAsy").join("logs");
+        let _ = fs::create_dir_all(&dir);
+        let ruta_archivo = dir.join("automatizacion.log");
+        let truncar = fs::metadata(&ruta_archivo)
+            .map(|m| m.len() > MAX_LOG_BYTES)
+            .unwrap_or(false);
+        let mut opts = fs::OpenOptions::new();
+        opts.create(true).write(true);
+        if truncar {
+            opts.truncate(true);
+        } else {
+            opts.append(true);
+        }
+        if let Ok(mut archivo) = opts.open(ruta_archivo) {
+            let _ = archivo.write_all(linea.as_bytes());
         }
     }
 }

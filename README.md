@@ -13,19 +13,20 @@
   <img src="https://img.shields.io/badge/Backend-Rust%201.80+-orange?logo=rust&logoColor=white" alt="Rust" />
   <img src="https://img.shields.io/badge/Framework-Tauri%20v2-blue?logo=tauri&logoColor=white" alt="Tauri v2" />
   <img src="https://img.shields.io/badge/Frontend-React%2018%20%7C%20TS%20%7C%20Tailwind-61dafb?logo=react&logoColor=white" alt="React 18" />
-  <img src="https://img.shields.io/badge/LoL%20Patch-26.20-gold?logo=leagueoflegends&logoColor=white" alt="Patch 26.20" />
+  <img src="https://img.shields.io/badge/LoL%20Patch-26.23-gold?logo=leagueoflegends&logoColor=white" alt="Patch 26.23" />
   <img src="https://img.shields.io/badge/Anti--Cheat-Vanguard%20100%25%20Safe-brightgreen" alt="Vanguard Safe" />
-  <img src="https://img.shields.io/badge/RAM-~50%20MB-success" alt="RAM ~50MB" />
+  <img src="https://img.shields.io/badge/RAM-~40%20MB-success" alt="RAM ~40MB" />
 </p>
 
 ---
 
-##  Nueva Arquitectura Nativa: Tauri v2 + Rust
+## Nueva Arquitectura Nativa: Tauri v2 + Rust (v2.0.0 — Persona 3 Reload Edition)
 
-En su versión **v1.1.0**, **EAsy** evoluciona con soporte completo para el **Modo Arena**, selector de hechizos optimizado y backend ultra rápido en **Tauri v2 con Rust**:
-* **Consumo de memoria ultra bajo:** Reducción de ~350 MB a solo **~50 MB de RAM** en ejecución.
-* **Instalador ligero:** Reducción del peso de descarga de ~135 MB a tan solo **5.8 MB** (`EAsy_1.1.0_x64-setup.exe`).
-* **Overlay Nativo de Aumentos para Arena y ARAM:** Detección en vivo de las 3 cartas de aumentos con OCR acelerado por hardware de Windows (`Windows.Media.Ocr`), emparejamiento con datos de OP.GG y visualización instantánea (150 ms) de Tiers y nombres sin tapar la interfaz del juego.
+En su versión **v2.0.0**, **EAsy** recibe un rediseño completo estilo **Menú Dark Hour de Persona 3 Reload**, sincronización en vivo con el **parche 26.23** de OP.GG / Data Dragon y optimización extrema de recursos (**Modo Ultra-Ligero**):
+* **Consumo de memoria y CPU ultra bajo:** Reducción de ~350 MB a **~40 MB de RAM**, cero procesos PowerShell cuando LoL está cerrado, caché SQLite WAL y captura OCR activada únicamente dentro de partidas **Arena** o **ARAM Caos**.
+* **Instalador ligero:** Reducción del peso de descarga de ~135 MB a tan solo **~5.8 MB** (`EAsy_2.0.0_x64-setup.exe`).
+* **Modo Ultra-Ligero (Eco):** Interruptor en 1 clic que desactiva animaciones decorativas y backdrop geométrico para conservar al máximo los FPS en PCs modestos.
+* **Overlay Nativo de Aumentos para Arena y ARAM:** Detección en vivo de las 3 cartas de aumentos con OCR local, emparejamiento con datos de OP.GG y visualización instantánea sin tapar la interfaz del juego (`Ctrl+Shift+O` para alternar).
 * **100% Seguro con Vanguard:** Cero inyección de DLLs, cero lectura de memoria protegida, sin simulación de clics ni trampas. Únicamente lectura local de Live Client Data API (`https://127.0.0.1:2999`), LCU lockfile y APIs públicas de Riot / OP.GG.
 
 ---

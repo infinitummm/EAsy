@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { MetaLaneChampion, Role, AppSettings } from '../../shared/types';
 import { getChampionName, getChampionIconUrl } from '../../shared/champions';
 import { OpGgClient } from '../../main/opgg/OpGgClient';
-import { Ban, Sparkles, RefreshCw, ShieldAlert, Check, Plus, Flame, Swords } from 'lucide-react';
+import { Ban, Sparkles, RefreshCw, ShieldAlert, Check, Plus, Flame, Swords, Search } from 'lucide-react';
 
 interface MetaSuggestionsPanelProps {
   initialRole?: Role;
@@ -13,6 +13,7 @@ interface MetaSuggestionsPanelProps {
   isMyPickTurn?: boolean;
   revealedEnemies?: Array<{ championId: number; championName?: string; role: Role }>;
   onHoverChampion?: (championId: number) => void;
+  onBanChampion?: (championId: number, lock?: boolean) => void;
   onInspectChampionBuild?: (championId: number, role: Role) => void;
   patchVersion?: string;
 }
@@ -39,8 +40,9 @@ export const MetaSuggestionsPanel: React.FC<MetaSuggestionsPanelProps> = ({
   isMyPickTurn = false,
   revealedEnemies = [],
   onHoverChampion,
+  onBanChampion,
   onInspectChampionBuild,
-  patchVersion = '16.20.1',
+  patchVersion = '16.23.1',
 }) => {
   const [selectedRole, setSelectedRole] = useState<Role>(
     initialRole && initialRole !== 'FILL' ? initialRole : 'MIDDLE'
@@ -49,6 +51,7 @@ export const MetaSuggestionsPanel: React.FC<MetaSuggestionsPanelProps> = ({
   const [metaByRole, setMetaByRole] = useState<Record<Role, MetaLaneChampion[]> | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
   const [actionFeedback, setActionFeedback] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState<string>('');
 
   useEffect(() => {
     if (initialRole && initialRole !== 'FILL' && initialRole !== selectedRole) {
@@ -100,6 +103,12 @@ export const MetaSuggestionsPanel: React.FC<MetaSuggestionsPanelProps> = ({
   const topSixSuggestions = useMemo(() => {
     return sortedTierList.slice(0, 6);
   }, [sortedTierList]);
+
+  const filteredTierList = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return sortedTierList;
+    return sortedTierList.filter((c) => c.championName.toLowerCase().includes(q));
+  }, [sortedTierList, searchQuery]);
 
   const toPct = (val: number) => (val <= 1 ? val * 100 : val);
 
@@ -162,12 +171,19 @@ export const MetaSuggestionsPanel: React.FC<MetaSuggestionsPanelProps> = ({
   };
 
   const handlePrimaryCardAction = (champ: MetaLaneChampion) => {
-    if (isLiveChampSelect && onHoverChampion) {
-      onHoverChampion(champ.championId);
-      showToast(
-        `Enviando ${champ.championName} al cliente de League of Legends (${suggestionMode === 'ban' ? 'Bloqueo' : 'Pick'})...`
-      );
-      return;
+    if (isLiveChampSelect) {
+      if (suggestionMode === 'ban' && onBanChampion) {
+        onBanChampion(champ.championId, false);
+        showToast(`Enviando bloqueo de ${champ.championName} al cliente de LoL...`);
+        return;
+      }
+      if (onHoverChampion) {
+        onHoverChampion(champ.championId);
+        showToast(
+          `Enviando ${champ.championName} al cliente de League of Legends (${suggestionMode === 'ban' ? 'Bloqueo' : 'Pick'})...`
+        );
+        return;
+      }
     }
     handleToggleFavorite(champ.championId);
   };
@@ -278,27 +294,39 @@ export const MetaSuggestionsPanel: React.FC<MetaSuggestionsPanelProps> = ({
       {/* Layout Principal de 2 Columnas (Idéntico a Imagen de Referencia 2) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* COLUMNA IZQUIERDA (4 cols): Bans Tier List / Meta Tier List */}
-        <div className="lg:col-span-4 bg-[#050E20] border-2 border-[#16335F] p3r-bevel p3r-shadow-hard overflow-hidden">
-          <div className="p-4 border-b-2 border-[#16335F] flex items-center justify-between bg-[#030814]">
+        <div className="lg:col-span-4 bg-[#061430] border-2 border-[#184282] p3r-bevel p3r-shadow-hard overflow-hidden">
+          <div className="p-4 border-b-2 border-[#184282] flex items-center justify-between bg-[#020A1B]">
             <div className="flex items-center space-x-2">
               <span
-                className={`px-2.5 py-1 text-xs font-black uppercase tracking-wider rounded ${
+                className={`px-2.5 py-1 text-xs font-black uppercase tracking-wider p3r-bevel-sm ${
                   suggestionMode === 'ban'
-                    ? 'bg-[#FF1744]/20 text-[#FF5252] border border-[#FF1744]/50'
-                    : 'bg-[#00E5FF]/20 text-[#00E5FF] border border-[#00E5FF]/50'
+                    ? 'bg-[#FF2352]/20 text-[#FF5C7C] border border-[#FF2352]/50'
+                    : 'bg-[#1CE8FF]/20 text-[#1CE8FF] border border-[#1CE8FF]/50'
                 }`}
               >
                 {suggestionMode === 'ban' ? 'Bans Tier List' : 'Meta Picks Tier List'}
               </span>
-              <span className="text-xs font-mono text-[#7E9BB8] font-bold">
+              <span className="text-xs font-mono text-[#7DA8D6] font-bold">
                 • {ROLE_LABELS[selectedRole].split(' ')[0]}
               </span>
             </div>
-            <span className="text-[10px] font-mono text-[#7E9BB8] uppercase">Win Rate</span>
+            <span className="text-[10px] font-mono text-[#7DA8D6] uppercase">Win Rate</span>
           </div>
 
-          <div className="divide-y divide-[#16335F]/60 max-h-[600px] overflow-y-auto">
-            {sortedTierList.map((champ) => {
+          {/* Buscador rápido en Tier List */}
+          <div className="px-3 py-2 bg-[#040E24] border-b border-[#184282]/70 flex items-center space-x-2">
+            <Search className="w-3.5 h-3.5 text-[#7DA8D6] shrink-0" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Filtrar campeón en la Tier List..."
+              className="w-full bg-transparent text-xs text-white placeholder-[#5B7FA8] focus:outline-none font-mono"
+            />
+          </div>
+
+          <div className="divide-y divide-[#184282]/50 max-h-[560px] overflow-y-auto custom-scrollbar">
+            {filteredTierList.map((champ) => {
               const badge = getTierBadgeStyle(champ.tier);
               const isFav = favoriteIds.includes(champ.championId);
               return (
@@ -485,33 +513,37 @@ export const MetaSuggestionsPanel: React.FC<MetaSuggestionsPanelProps> = ({
                 return (
                   <div
                     key={champ.championId}
-                    className={`bg-[#081226] border-2 rounded-xl p-5 flex flex-col items-center text-center transition-all relative group ${
-                      isFirst
-                        ? 'border-[#F5A623]/80 shadow-[0_0_20px_rgba(245,166,35,0.12)]'
-                        : 'border-[#16335F] hover:border-[#00E5FF]'
+                    className={`bg-[#040E24] border-2 p3r-bevel-sm p-5 flex flex-col items-center text-center transition-all relative group p3r-shadow-hard ${
+                      suggestionMode === 'ban'
+                        ? isFirst
+                          ? 'border-[#FF2352]'
+                          : 'border-[#184282] hover:border-[#FF2352]'
+                        : isFirst
+                          ? 'border-[#1CE8FF]'
+                          : 'border-[#184282] hover:border-[#1CE8FF]'
                     }`}
                   >
-                    {/* Retrato del Campeón con Borde y Badge de Tier inferior centrado (Estilo Imagen 2) */}
+                    {/* Retrato del Campeón con Borde y Badge de Tier P3R */}
                     <div className="relative mb-3">
                       <div
-                        className={`w-20 h-20 rounded-xl overflow-hidden border-2 p-0.5 ${
+                        className={`w-20 h-20 p3r-bevel-sm overflow-hidden border-2 p-0.5 ${
                           suggestionMode === 'ban'
-                            ? 'border-[#FF3D57] bg-[#2A0912]'
-                            : 'border-[#00E5FF] bg-[#041E3A]'
+                            ? 'border-[#FF2352] bg-[#210914]'
+                            : 'border-[#1CE8FF] bg-[#061430]'
                         }`}
                       >
                         <img
                           src={getChampionIconUrl(champ.championId, patchVersion)}
                           alt={champ.championName}
-                          className="w-full h-full object-cover rounded-lg group-hover:scale-105 transition-transform duration-200"
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
                         />
                       </div>
 
                       {/* Insignia de Tier en la base del retrato */}
                       <div
-                        className={`absolute -bottom-2 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full text-[11px] font-black border shadow-md ${badge.bg} ${badge.border} ${badge.text}`}
+                        className={`absolute -bottom-2 left-1/2 -translate-x-1/2 px-2.5 py-0.5 text-[11px] font-black border transform -skew-x-10 ${badge.bg} ${badge.border} ${badge.text}`}
                       >
-                        {badge.label}
+                        <span className="transform skew-x-10 inline-block">{badge.label}</span>
                       </div>
                     </div>
 
@@ -541,14 +573,14 @@ export const MetaSuggestionsPanel: React.FC<MetaSuggestionsPanelProps> = ({
                       <button
                         type="button"
                         onClick={() => handlePrimaryCardAction(champ)}
-                        className={`w-full py-2 px-4 rounded-lg text-xs font-black uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center space-x-1.5 ${
+                        className={`w-full py-2 px-4 text-xs font-p3r-head font-black uppercase tracking-wider transition-all cursor-pointer flex items-center justify-center space-x-1.5 transform -skew-x-8 border-l-2 ${
                           suggestionMode === 'ban'
                             ? isFav
-                              ? 'bg-[#FF1744] text-white border border-white'
-                              : 'bg-[#162642] hover:bg-[#FF1744] text-white border border-[#263F6A] hover:border-[#FF8A9B]'
+                              ? 'bg-[#FF2352] text-white border-white'
+                              : 'bg-[#081D45] hover:bg-[#FF2352] text-white border-[#184282] hover:border-white'
                             : isFav
-                            ? 'bg-[#00E5FF] text-[#030814] border border-white'
-                            : 'bg-[#162642] hover:bg-[#00E5FF] text-white hover:text-[#030814] border border-[#263F6A] hover:border-white'
+                            ? 'bg-[#1CE8FF] text-[#020A1B] border-white'
+                            : 'bg-[#081D45] hover:bg-[#1CE8FF] text-white hover:text-[#020A1B] border-[#184282] hover:border-white'
                         }`}
                       >
                         {suggestionMode === 'ban' ? (

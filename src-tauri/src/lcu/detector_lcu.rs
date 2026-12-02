@@ -64,9 +64,11 @@ pub type InfoLockfile = LcuCredentials;
 // Logging a Consola y Archivo en %APPDATA%
 // ==========================================
 
+const MAX_DETECTOR_LOG_BYTES: u64 = 512 * 1024;
+
 pub fn obtener_ruta_log_defecto() -> String {
-    if let Ok(app_data) = std::env::var("APPDATA") {
-        let dir = PathBuf::from(&app_data).join("proyecto-itero");
+    if let Ok(local_app_data) = std::env::var("LOCALAPPDATA").or_else(|_| std::env::var("APPDATA")) {
+        let dir = PathBuf::from(local_app_data).join("EAsy").join("logs");
         let _ = fs::create_dir_all(&dir);
         dir.join("lcu-detection.log").to_string_lossy().to_string()
     } else {
@@ -83,14 +85,22 @@ pub fn registrar_log(mensaje: &str) {
 
     println!("[LCU-DETECTOR] {}", mensaje);
 
-    if let Ok(app_data) = std::env::var("APPDATA") {
-        for sub in &["proyecto-itero", "EAsy"] {
-            let dir = PathBuf::from(&app_data).join(sub);
-            let _ = fs::create_dir_all(&dir);
-            let ruta_archivo = dir.join("lcu-detection.log");
-            if let Ok(mut archivo) = fs::OpenOptions::new().create(true).append(true).open(ruta_archivo) {
-                let _ = archivo.write_all(linea.as_bytes());
-            }
+    if let Ok(local_app_data) = std::env::var("LOCALAPPDATA").or_else(|_| std::env::var("APPDATA")) {
+        let dir = PathBuf::from(local_app_data).join("EAsy").join("logs");
+        let _ = fs::create_dir_all(&dir);
+        let ruta_archivo = dir.join("lcu-detection.log");
+        let truncar = fs::metadata(&ruta_archivo)
+            .map(|m| m.len() > MAX_DETECTOR_LOG_BYTES)
+            .unwrap_or(false);
+        let mut opts = fs::OpenOptions::new();
+        opts.create(true).write(true);
+        if truncar {
+            opts.truncate(true);
+        } else {
+            opts.append(true);
+        }
+        if let Ok(mut archivo) = opts.open(ruta_archivo) {
+            let _ = archivo.write_all(linea.as_bytes());
         }
     }
 }
@@ -650,6 +660,154 @@ pub fn ejecutar_deteccion_lcu(ruta_manual: Option<&str>) -> LcuDetectionReport {
         } else {
             "No se detectó League of Legends en ejecución.".to_string()
         },
+    }
+}
+
+/// Comprueba en <0.1ms si la ventana del cliente de League of Legends existe (sin lanzar PowerShell)
+#[cfg(windows)]
+pub fn existe_ventana_cliente_lol() -> bool {
+    use windows::core::w;
+    use windows::Win32::UI::WindowsAndMessaging::FindWindowW;
+    unsafe {
+        match FindWindowW(None, w!("League of Legends")) {
+            Ok(hwnd) => !hwnd.0.is_null(),
+            Err(_) => false,
+        }
+    }
+}
+
+#[cfg(not(windows))]
+pub fn existe_ventana_cliente_lol() -> bool {
+    false
+}
+
+/// Detección ligera en segundo plano: prioriza lectura directa de lockfile (sin subprocesos)
+/// y solo recurre a PowerShell cuando el cliente está abierto y se habilita explícitamente.
+pub fn ejecutar_deteccion_lcu_ligera(
+    ruta_manual: Option<&str>,
+    permitir_powershell: bool,
+) -> LcuDetectionReport {
+    let ruta_log = obtener_ruta_log_defecto();
+
+    // 1. Ruta manual (si configurada)
+    if let Some(r) = ruta_manual {
+        if !r.trim().is_empty() {
+            let p = Path::new(r.trim());
+            let lock = if p.is_dir() { p.join("lockfile") } else { p.to_path_buf() };
+            if let Some(creds) = leer_lockfile(&lock) {
+                return LcuDetectionReport {
+                    success: true,
+                    credentials: Some(creds.clone()),
+                    successful_step: Some("Ruta Manual (Ligero)".to_string()),
+                    steps: vec![],
+                    is_permission_error: false,
+                    log_file_path: ruta_log,
+                    conectado: true,
+                    lockfile: Some(creds),
+                    mensaje: "Lockfile detectado en ruta manual.".to_string(),
+                };
+            }
+        }
+    }
+
+    // 2. RiotClientInstalls.json
+    let json_p = Path::new(r"C:\ProgramData\Riot Games\RiotClientInstalls.json");
+    if json_p.exists() {
+        if let Ok(contenido) = fs::read_to_string(json_p) {
+            if let Ok(val) = serde_json::from_str::<serde_json::Value>(&contenido) {
+                if let Some(obj) = val.get("associated_client").and_then(|v| v.as_object()) {
+                    for (clave_path, _) in obj {
+                        if clave_path.to_lowercase().contains("league of legends") {
+                            let lock = Path::new(clave_path).join("lockfile");
+                            if let Some(creds) = leer_lockfile(&lock) {
+                                return LcuDetectionReport {
+                                    success: true,
+                                    credentials: Some(creds.clone()),
+                                    successful_step: Some("RiotClientInstalls (Ligero)".to_string()),
+                                    steps: vec![],
+                                    is_permission_error: false,
+                                    log_file_path: ruta_log,
+                                    conectado: true,
+                                    lockfile: Some(creds),
+                                    mensaje: "Lockfile detectado vía RiotClientInstalls.json.".to_string(),
+                                };
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // 3. Rutas comunes en unidades montadas
+    let letras = obtener_letras_unidades();
+    let subcarpetas = [
+        r"Riot Games\League of Legends\lockfile",
+        r"Program Files\Riot Games\League of Legends\lockfile",
+        r"Program Files (x86)\Riot Games\League of Legends\lockfile",
+        r"Games\League of Legends\lockfile",
+        r"Juegos\League of Legends\lockfile",
+    ];
+    for letra in &letras {
+        for sub in &subcarpetas {
+            let path = PathBuf::from(format!(r"{}:\{}", letra, sub));
+            if let Some(creds) = leer_lockfile(&path) {
+                return LcuDetectionReport {
+                    success: true,
+                    credentials: Some(creds.clone()),
+                    successful_step: Some("Rutas Comunes (Ligero)".to_string()),
+                    steps: vec![],
+                    is_permission_error: false,
+                    log_file_path: ruta_log,
+                    conectado: true,
+                    lockfile: Some(creds),
+                    mensaje: "Lockfile detectado en rutas comunes.".to_string(),
+                };
+            }
+        }
+    }
+
+    // 4. Solo si la ventana del cliente existe y el cooldown de PowerShell lo permite
+    if permitir_powershell && existe_ventana_cliente_lol() {
+        let (paso_a, creds_a, _, err_perm) = detectar_por_proceso();
+        if let Some(creds) = creds_a {
+            return LcuDetectionReport {
+                success: true,
+                credentials: Some(creds.clone()),
+                successful_step: Some(paso_a.name),
+                steps: vec![],
+                is_permission_error: err_perm,
+                log_file_path: ruta_log,
+                conectado: true,
+                lockfile: Some(creds),
+                mensaje: "Proceso LeagueClientUx.exe detectado.".to_string(),
+            };
+        }
+        if err_perm {
+            return LcuDetectionReport {
+                success: false,
+                credentials: None,
+                successful_step: None,
+                steps: vec![],
+                is_permission_error: true,
+                log_file_path: ruta_log,
+                conectado: false,
+                lockfile: None,
+                mensaje: "Proceso detectado pero bloqueado por permisos de Windows.".to_string(),
+            };
+        }
+    }
+
+    LcuDetectionReport {
+        success: false,
+        credentials: None,
+        successful_step: None,
+        steps: vec![],
+        is_permission_error: false,
+        log_file_path: ruta_log,
+        conectado: false,
+        lockfile: None,
+        mensaje: "No se detectó League of Legends en ejecución.".to_string(),
     }
 }
 

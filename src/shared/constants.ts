@@ -130,4 +130,6 @@ export const DEFAULT_APP_SETTINGS = {
   leagueInstallationPath: '',
   onboardingCompleted: false,
   preferredLocale: 'es_MX',
+  overlayEnabled: true,
+  lowResourceMode: false,
 };

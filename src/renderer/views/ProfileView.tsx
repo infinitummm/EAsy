@@ -3,6 +3,10 @@ import type { AccountEntity } from '../../shared/contracts';
 import { ParsedMatchSummary, PlatformRouting, RegionalRouting, AppSettings } from '../../shared/types';
 import { P3rButton } from '../components/p3r/P3rButton';
 import { P3rBadge } from '../components/p3r/P3rBadge';
+import { P3rViewHeader } from '../components/p3r/P3rViewHeader';
+import { getChampionIconUrl } from '../../shared/champions';
+import { toDdragonVersion } from '../../shared/patchUtils';
+import char3Img from '../../assets/p3r/char3.png';
 
 interface ProfileViewProps {
   settings: AppSettings;
@@ -13,7 +17,7 @@ interface ProfileViewProps {
 export const ProfileView: React.FC<ProfileViewProps> = ({
   settings,
   onSaveSettings,
-  patchVersion = '14.20.1'
+  patchVersion = '16.23.1'
 }) => {
   const [account, setAccount] = useState<AccountEntity | null>(null);
   const [matches, setMatches] = useState<ParsedMatchSummary[]>([]);
@@ -246,10 +250,22 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       ? (safeMatches.reduce((acc, m) => acc + (m?.csPerMinute || 0), 0) / totalMatches).toFixed(1)
       : '0.0';
 
+  const activeDdragonPatch = toDdragonVersion(patchVersion);
+
   return (
     <div className="space-y-6 select-none">
+      <P3rViewHeader
+        kicker="REGISTRO TÁCTICO"
+        title="PERFIL DE INVOCADOR"
+        subtitle="Rango clasificatorio, rendimiento reciente e historial detallado de partidas y objetos."
+        ghostWord="PROFILE"
+        artSrc={char3Img}
+        badgeLabel={account?.tier ? `${account.tier} ${account.rank || ''}`.trim() : 'EN VIVO'}
+        badgeVariant={account?.tier && account.tier !== 'UNRANKED' ? 'cyan' : 'neutral'}
+      />
+
       {/* Tarjeta Principal de Perfil // Estilo P3R Status */}
-      <div className="bg-[#050E20] border-2 border-[#16335F] p-6 p3r-bevel p3r-shadow-hard relative">
+      <div className="bg-[#061430] border-2 border-[#184282] p-6 p3r-bevel p3r-shadow-hard relative">
         <div className="flex items-center space-x-2 mb-4">
           <span className="px-2.5 py-0.5 bg-[#0066FF] text-white text-[10px] font-black tracking-widest uppercase transform -skew-x-8 font-p3r-head p3r-shadow-blue border-l-2 border-white">
             <span className="transform skew-x-8 inline-block">PERFIL</span>
@@ -261,7 +277,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           <div className="flex items-center space-x-5">
             <div className="relative">
               <img
-                src={`https://ddragon.leagueoflegends.com/cdn/${patchVersion}/img/profileicon/${
+                src={`https://ddragon.leagueoflegends.com/cdn/${activeDdragonPatch}/img/profileicon/${
                   account?.profileIconId || 588
                 }.png`}
                 alt="Icono de Invocador"
@@ -492,24 +508,50 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               >
                 <div className="flex items-center space-x-3.5">
                   <span
-                    className={`w-2 h-10 ${
-                      m.win ? 'bg-[#00E676]' : 'bg-[#FF1744]'
+                    className={`w-1.5 h-12 shrink-0 ${
+                      m.win ? 'bg-[#00F0A8]' : 'bg-[#FF2352]'
                     }`}
                   ></span>
+                  <img
+                    src={getChampionIconUrl(m.championId, activeDdragonPatch)}
+                    alt={m.championName}
+                    onError={(e) => {
+                      (e.target as HTMLImageElement).style.display = 'none';
+                    }}
+                    className="w-11 h-11 object-cover border-2 border-[#184282] bg-[#020A1B] shrink-0"
+                  />
                   <div>
                     <div className="flex items-center space-x-2">
                       <span className="text-xs font-black text-white uppercase font-p3r-head tracking-wider">
-                        {m.championName} <span className="font-mono text-[#7E9BB8] font-normal">(ID {m.championId})</span>
+                        {m.championName}
                       </span>
-                      <span className="text-[10px] bg-[#030814] border border-[#16335F] text-[#00E5FF] px-1.5 py-0.2 font-mono">
+                      <span className="text-[10px] bg-[#020A1B] border border-[#184282] text-[#1CE8FF] px-1.5 py-0.2 font-mono">
                         {m.role}
                       </span>
                     </div>
-                    <span className="text-[11px] text-[#7E9BB8] font-mono">
-                      <strong className={m.win ? 'text-[#00E676]' : 'text-[#FF1744]'}>
+                    <span className="text-[11px] text-[#7DA8D6] font-mono">
+                      <strong className={m.win ? 'text-[#00F0A8]' : 'text-[#FF2352]'}>
                         {m.win ? 'VICTORIA' : 'DERROTA'}
                       </strong> • {Math.floor(m.gameDuration / 60)} min
                     </span>
+                    {Array.isArray((m as any).items) && (m as any).items.length > 0 && (
+                      <div className="flex items-center space-x-1 mt-1.5">
+                        {((m as any).items as number[])
+                          .filter((itemId) => itemId > 0)
+                          .slice(0, 6)
+                          .map((itemId, itemIdx) => (
+                            <img
+                              key={`${m.matchId}-item-${itemIdx}`}
+                              src={`https://ddragon.leagueoflegends.com/cdn/${activeDdragonPatch}/img/item/${itemId}.png`}
+                              alt={`Objeto ${itemId}`}
+                              onError={(e) => {
+                                (e.target as HTMLImageElement).style.display = 'none';
+                              }}
+                              className="w-6 h-6 border border-[#184282] bg-[#020A1B] object-cover"
+                            />
+                          ))}
+                      </div>
+                    )}
                   </div>
                 </div>
 

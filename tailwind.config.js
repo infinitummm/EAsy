@@ -14,29 +14,30 @@ export default {
       },
       colors: {
         p3r: {
-          bg: '#030814',           // Dark Hour Black/Navy
-          panel: '#081329',        // Panel base
-          panelAlt: '#0c1c38',     // Panel secundario ligeramente más claro
-          border: '#16335f',       // Borde geométrico
-          borderActive: '#00D4FF', // Borde activo cian
-          blue: '#0066FF',         // Azul eléctrico P3R
-          cyan: '#00E5FF',         // Cian acento
-          cyanLight: '#B8F2FF',    // Blanco azulado
-          yellow: '#FFE277',       // Acento amarillo pálido
-          red: '#FF1744',          // Rojo sobrio
-          green: '#00E676',        // Verde sobrio
-          textMuted: '#7E9BB8',    // Texto secundario
-          textDim: '#4A627E',      // Texto tenue
+          bg: '#020A1B',
+          abyss: '#04122E',
+          panel: '#061430',
+          panelAlt: '#0A1E46',
+          border: '#184282',
+          borderActive: '#1CE8FF',
+          blue: '#0B5CFF',
+          cyan: '#1CE8FF',
+          cyanLight: '#C6F8FF',
+          yellow: '#FFE277',
+          red: '#FF2352',
+          green: '#00E676',
+          textMuted: '#89A8CC',
+          textDim: '#4E6B90',
         },
         lol: {
           gold: '#C89B3C',
           darkBlue: '#0A1428',
           hextech: '#0AC8B9',
           navy: '#091428',
-          card: '#1E2328'
-        }
-      }
+          card: '#1E2328',
+        },
+      },
     },
   },
   plugins: [],
-}
+};

@@ -200,4 +200,10 @@ describe('Base de Datos Táctica de Builds y Runas (buildDatabase)', () => {
     expect(recLucian.buildRecommendation.boots).toBe(3006); // Berserker
     expect(recLucian.runesRecommendation.primaryStyleId).toBe(8000); // Precisión
   });
+
+  it('mapea correctamente Qiyana (246), Yunara (804) y Mel (800) a sus roles principales', () => {
+    expect(getChampionArchetypeRole(246)).toBe('MIDDLE');
+    expect(getChampionArchetypeRole(804)).toBe('BOTTOM');
+    expect(getChampionArchetypeRole(800)).toBe('MIDDLE');
+  });
 });

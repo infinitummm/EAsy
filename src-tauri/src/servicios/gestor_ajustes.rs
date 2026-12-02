@@ -145,7 +145,7 @@ impl Default for AutoChampSelectSettings {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppSettings {
     #[serde(default)]
@@ -154,6 +154,22 @@ pub struct AppSettings {
     pub auto_champ_select: AutoChampSelectSettings,
     #[serde(default)]
     pub league_installation_path: Option<String>,
+    #[serde(default = "default_true")]
+    pub overlay_enabled: bool,
+    #[serde(default)]
+    pub low_resource_mode: bool,
+}
+
+impl Default for AppSettings {
+    fn default() -> Self {
+        Self {
+            auto_accept: AutoAcceptSettings::default(),
+            auto_champ_select: AutoChampSelectSettings::default(),
+            league_installation_path: None,
+            overlay_enabled: true,
+            low_resource_mode: false,
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -197,7 +213,8 @@ impl GestorAjustes {
             "leagueInstallationPath": "",
             "onboardingCompleted": true,
             "preferredLocale": "es_MX",
-            "overlayEnabled": true
+            "overlayEnabled": true,
+            "lowResourceMode": false
         });
 
         if let Ok(Some(s)) = bd.obtener_ajuste("app_settings") {

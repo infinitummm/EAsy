@@ -17,18 +17,18 @@ export const P3rPanel: React.FC<P3rPanelProps> = ({
 }) => {
   // Border color based on variant
   const borderColor = {
-    default: 'bg-[#16335F]',
-    active: 'bg-[#00D4FF]',
-    danger: 'bg-[#FF1744]',
-    dark: 'bg-[#0E203C]',
+    default: 'bg-[#184282]',
+    active: 'bg-[#1CE8FF]',
+    danger: 'bg-[#FF2352]',
+    dark: 'bg-[#102952]',
   }[variant];
 
   // Background color
   const bgColor = {
-    default: 'bg-[#081329]',
-    active: 'bg-[#0A1A38]',
-    danger: 'bg-[#1F0A12]',
-    dark: 'bg-[#040A17]',
+    default: 'bg-[#061430]',
+    active: 'bg-[#081D45]',
+    danger: 'bg-[#210914]',
+    dark: 'bg-[#020A1B]',
   }[variant];
 
   const cutClass = beveled ? 'p3r-bevel' : '';

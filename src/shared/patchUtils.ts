@@ -5,7 +5,7 @@
  */
 
 export function formatDisplayPatch(patch?: string): string {
-  if (!patch) return '26.20';
+  if (!patch) return '26.23';
   // Si Data Dragon devuelve 16.X.Y (Temporada 2026), el cliente de LoL muestra 26.X
   if (patch.startsWith('16.')) {
     const parts = patch.slice(3).split('.');
@@ -27,7 +27,7 @@ export function formatFullPatchLabel(patch?: string): string {
  * a una versión canónica de 3 partes válida para la CDN de Riot Data Dragon (ej. 16.20.1).
  */
 export function toDdragonVersion(patch?: string): string {
-  if (!patch) return '16.20.1';
+  if (!patch) return '16.23.1';
   // Si viene con nomenclatura de display 26.X o 26.X.Y, convertir a 16.X.1
   if (patch.startsWith('26.')) {
     const parts = patch.slice(3).split('.');

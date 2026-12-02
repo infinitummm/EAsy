@@ -1,0 +1,59 @@
+name: Release EAsy (Windows Tauri v2)
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish-tauri:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout del repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Instalar Rust estable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Caché de compilación Rust
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+
+      - name: Instalar dependencias de npm
+        run: npm ci
+
+      - name: Verificar TypeScript
+        run: npx tsc --noEmit
+
+      - name: Ejecutar pruebas unitarias
+        run: npm test
+
+      - name: Compilar y publicar Release Tauri (.exe)
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: v__VERSION__
+          releaseName: EAsy v__VERSION__ — Edición Persona 3 Reload, Parche 26.23 y Modo Ultra-Ligero
+          releaseDraft: false
+          prerelease: false
+          releaseBody: |
+            ## Novedades de EAsy v__VERSION__
+
+            - **Rediseño Persona 3 Reload (Dark Hour / S.E.E.S.)**: Menú lateral numerado (`01`–`05`), HUD lunar superior, cabeceras con retratos P3R, paleta uniforme y tarjetas angulares de alto contraste sin `backdrop-filter: blur()`.
+            - **Parche 26.23 y Meta OP.GG en Vivo**: Actualización de campeones (`Qiyana 246`, `Ambessa`, `Mel`, `Yunara`, `Locke`, `Zaahen`), hechizos (`16.23.1`), runa `8992` (`Toque de la muerte ígnea`) y respaldo meta de los 5 roles.
+            - **Modo Ultra-Ligero y Menor Consumo**: Cero llamadas `powershell.exe` en segundo plano cuando LoL está cerrado, bucle adaptativo, SQLite WAL, OCR y captura `xcap` activos únicamente dentro de **Arena** o **ARAM Caos**, y división lazy del frontend.
+            - **Correcciones Funcionales**: Importación directa en vivo desde OP.GG, soporte de bloqueos (`lcu_ban_champion`), sin doble importación en Champ Select, sin falsos avisos HTTP 429, diagnóstico LCU corregido y Battle Log con iconos de campeón e ítems.
+
+            > Revisa los assets adjuntos para descargar el instalador `EAsy_2.0.0_x64-setup.exe`.

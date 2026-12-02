@@ -19,6 +19,7 @@ export function normalizeRole(rawRole?: string | null): Role {
  */
 const CHAMPION_ROLES: Record<number, Role> = {
   // Tiradores / ADCs (BOTTOM)
+  804: 'BOTTOM', // Yunara
   901: 'BOTTOM', // Smolder
   22: 'BOTTOM',  // Ashe
   51: 'BOTTOM',  // Caitlyn
@@ -114,12 +115,17 @@ const CHAMPION_ROLES: Record<number, Role> = {
   90: 'MIDDLE',  // Malzahar
   142: 'MIDDLE', // Zoe
   105: 'MIDDLE', // Fizz
-  247: 'MIDDLE', // Qiyana
+  246: 'MIDDLE', // Qiyana
+  166: 'MIDDLE', // Akshan
+  800: 'MIDDLE', // Mel
+  101: 'UTILITY', // Xerath
   69: 'MIDDLE',  // Cassiopeia
   893: 'MIDDLE', // Aurora
 
   // Carril Superior / Luchadores y Tanques (TOP)
   266: 'TOP', // Aatrox
+  805: 'TOP', // Locke
+  904: 'TOP', // Zaahen
   122: 'TOP', // Darius
   86: 'TOP',  // Garen
   24: 'TOP',  // Jax

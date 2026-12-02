@@ -189,6 +189,17 @@ export class OpGgClient {
   private readonly dataDragonService?: IDataDragonService;
   private readonly minSampleThreshold: number;
   private lastRequestTime = 0;
+  private readonly memCache = new Map<string, { expiresAt: number; data: OpGgMatchupData }>();
+  private readonly dynamicItemNames = new Map<number, string>();
+
+  public registrarNombresItems(items: Record<number, string>): void {
+    for (const [idStr, name] of Object.entries(items)) {
+      const id = Number(idStr);
+      if (id > 0 && typeof name === 'string' && name.trim()) {
+        this.dynamicItemNames.set(id, name.trim());
+      }
+    }
+  }
 
   constructor(opciones: OpcionesOpGgClient = {}) {
     this.endpoint = opciones.endpoint ?? OPGG_MCP_ENDPOINT;
@@ -212,7 +223,7 @@ export class OpGgClient {
     if (versionTranslator && versionTranslator.trim()) {
       return versionTranslator.split('.').slice(0, 2).join('.');
     }
-    return '26.20';
+    return '26.23';
   }
 
   public construirClaveGeneral(
@@ -277,6 +288,11 @@ export class OpGgClient {
         registrarLog(`[OpGgClient] Build general recuperada de SQLite: ${cacheKey}`);
         return cached.opggData;
       }
+    } else if (!forceRefresh && !this.dbService) {
+      const mem = this.memCache.get(cacheKey);
+      if (mem && mem.expiresAt > Date.now()) {
+        return mem.data;
+      }
     }
 
     const myChamp = getChampionById(championId);
@@ -340,6 +356,8 @@ export class OpGgClient {
       const rec = this.construirRecomendacionDeterminista(matchupData, myChamp.name, role, patch, true);
       this.dbService.setMatchupCache(cacheKey, rec, TTL_CACHE_OPGG_SEGUNDOS);
       registrarLog(`[OpGgClient] Guardada build general en SQLite: ${cacheKey}`);
+    } else {
+      this.memCache.set(cacheKey, { expiresAt: Date.now() + 15 * 60 * 1000, data: matchupData });
     }
 
     return matchupData;
@@ -366,6 +384,11 @@ export class OpGgClient {
       if (cached?.opggData) {
         registrarLog(`[OpGgClient] Matchup recuperado de SQLite: ${cacheKey}`);
         return cached.opggData;
+      }
+    } else if (!forceRefresh && !this.dbService) {
+      const mem = this.memCache.get(cacheKey);
+      if (mem && mem.expiresAt > Date.now()) {
+        return mem.data;
       }
     }
 
@@ -423,6 +446,8 @@ export class OpGgClient {
       const rec = this.construirRecomendacionDeterminista(matchupData, myChamp.name, role, patch, false);
       this.dbService.setMatchupCache(cacheKey, rec, TTL_CACHE_OPGG_SEGUNDOS);
       registrarLog(`[OpGgClient] Guardado matchup en SQLite: ${cacheKey}`);
+    } else {
+      this.memCache.set(cacheKey, { expiresAt: Date.now() + 15 * 60 * 1000, data: matchupData });
     }
 
     return matchupData;
@@ -1450,62 +1475,62 @@ export class OpGgClient {
       }));
 
     const mid = buildList('MIDDLE', [
-      [103, 1, 0.515, 0.105, 0.082, 166050], // Ahri
-      [238, 1, 0.511, 0.092, 0.285, 96444],  // Zed
-      [55, 1, 0.512, 0.075, 0.142, 73370],   // Katarina
-      [105, 1, 0.524, 0.062, 0.115, 60566],  // Fizz
-      [157, 2, 0.504, 0.091, 0.258, 153083], // Yasuo
-      [134, 2, 0.514, 0.068, 0.095, 68420],  // Syndra
-      [54, 2, 0.536, 0.025, 0.180, 24269],   // Malphite
-      [34, 2, 0.535, 0.031, 0.042, 24442],   // Anivia
-      [91, 2, 0.529, 0.042, 0.068, 34370],   // Talon
-      [518, 2, 0.527, 0.034, 0.035, 28190],  // Neeko
-      [245, 1, 0.518, 0.055, 0.048, 87152],  // Ekko
-      [517, 2, 0.508, 0.088, 0.125, 94210],  // Sylas
+      [103, 1, 0.514, 0.112, 0.042, 308135], // Ahri
+      [245, 1, 0.522, 0.054, 0.050, 149770], // Ekko
+      [55, 1, 0.511, 0.060, 0.130, 165999],  // Katarina
+      [4, 1, 0.507, 0.071, 0.030, 195213],   // Twisted Fate
+      [105, 2, 0.513, 0.047, 0.070, 129055], // Fizz
+      [127, 2, 0.512, 0.053, 0.040, 147280], // Lissandra
+      [777, 2, 0.501, 0.069, 0.130, 191436], // Yone
+      [1, 2, 0.521, 0.031, 0.012, 84253],    // Annie
+      [238, 2, 0.506, 0.085, 0.245, 142000], // Zed
+      [157, 2, 0.504, 0.088, 0.215, 161000], // Yasuo
+      [134, 2, 0.513, 0.065, 0.085, 118000], // Syndra
+      [517, 2, 0.508, 0.082, 0.115, 139000], // Sylas
     ]);
 
     const top = buildList('TOP', [
-      [54, 1, 0.518, 0.075, 0.182, 117175],  // Malphite
-      [122, 1, 0.512, 0.084, 0.245, 125490], // Darius
-      [86, 1, 0.514, 0.068, 0.092, 103063],  // Garen
-      [266, 1, 0.508, 0.095, 0.165, 104599], // Aatrox
-      [875, 2, 0.509, 0.064, 0.055, 105030], // Sett
-      [82, 2, 0.511, 0.058, 0.124, 90005],   // Mordekaiser
-      [114, 2, 0.513, 0.052, 0.088, 75171],  // Fiora
-      [24, 2, 0.509, 0.062, 0.135, 88420],   // Jax
+      [54, 1, 0.513, 0.068, 0.180, 187342],  // Malphite
+      [122, 1, 0.511, 0.070, 0.150, 194477], // Darius
+      [86, 1, 0.508, 0.068, 0.050, 188819],  // Garen
+      [516, 2, 0.515, 0.038, 0.014, 104957], // Ornn
+      [164, 2, 0.509, 0.047, 0.022, 129843], // Camille
+      [10, 2, 0.520, 0.027, 0.020, 75046],   // Kayle
+      [41, 2, 0.508, 0.048, 0.090, 133796],  // Gangplank
+      [875, 2, 0.505, 0.053, 0.034, 147552], // Sett
     ]);
 
     const jg = buildList('JUNGLE', [
-      [64, 1, 0.506, 0.145, 0.195, 184200],  // Lee Sin
-      [121, 1, 0.518, 0.092, 0.142, 112400], // Kha'Zix
-      [234, 1, 0.514, 0.112, 0.168, 138900], // Viego
-      [104, 1, 0.519, 0.085, 0.125, 98400],  // Graves
-      [35, 2, 0.512, 0.058, 0.265, 64200],   // Shaco
-      [254, 2, 0.516, 0.074, 0.062, 82100],  // Vi
-      [56, 2, 0.521, 0.068, 0.115, 76500],   // Nocturne
-      [141, 2, 0.509, 0.079, 0.134, 89300],  // Kayn
+      [62, 1, 0.518, 0.069, 0.060, 190229],  // Wukong
+      [31, 1, 0.522, 0.049, 0.070, 136002],  // Cho'Gath
+      [876, 1, 0.519, 0.048, 0.060, 133046], // Lillia
+      [59, 1, 0.504, 0.078, 0.024, 215960],  // Jarvan IV
+      [233, 1, 0.521, 0.040, 0.080, 110883], // Briar
+      [234, 1, 0.503, 0.083, 0.060, 229766], // Viego
+      [64, 2, 0.495, 0.130, 0.160, 358372],  // Lee Sin
+      [14, 2, 0.538, 0.012, 0.012, 31747],   // Sion
     ]);
 
     const adc = buildList('BOTTOM', [
-      [51, 1, 0.514, 0.165, 0.185, 210400],  // Caitlyn
-      [222, 1, 0.519, 0.152, 0.095, 195200], // Jinx
-      [145, 1, 0.508, 0.182, 0.112, 224500], // Kai'Sa
-      [202, 1, 0.516, 0.138, 0.084, 168900], // Jhin
-      [81, 2, 0.502, 0.175, 0.092, 215000],  // Ezreal
-      [21, 2, 0.521, 0.114, 0.065, 142300],  // Miss Fortune
-      [119, 2, 0.513, 0.064, 0.245, 78400],  // Draven
-      [67, 2, 0.515, 0.082, 0.128, 96200],   // Vayne
+      [498, 1, 0.512, 0.094, 0.050, 258717], // Xayah
+      [202, 1, 0.504, 0.199, 0.034, 548228], // Jhin
+      [145, 1, 0.503, 0.220, 0.050, 606135], // Kai'Sa
+      [222, 1, 0.511, 0.098, 0.040, 270470], // Jinx
+      [901, 2, 0.512, 0.057, 0.022, 158239], // Smolder
+      [21, 2, 0.514, 0.074, 0.015, 202888],  // Miss Fortune
+      [29, 2, 0.513, 0.051, 0.080, 141099],  // Twitch
+      [161, 2, 0.539, 0.010, 0.030, 27573],  // Vel'Koz
     ]);
 
     const sup = buildList('UTILITY', [
-      [412, 1, 0.516, 0.142, 0.125, 178500], // Thresh
-      [53, 1, 0.514, 0.098, 0.285, 124600],  // Blitzcrank
-      [111, 1, 0.512, 0.115, 0.168, 145200], // Nautilus
-      [555, 1, 0.509, 0.088, 0.224, 112400], // Pyke
-      [89, 2, 0.518, 0.092, 0.112, 118900],  // Leona
-      [117, 2, 0.517, 0.086, 0.094, 108400], // Lulu
-      [267, 2, 0.522, 0.094, 0.045, 119200], // Nami
-      [99, 2, 0.511, 0.105, 0.138, 134500],  // Lux
+      [412, 1, 0.511, 0.129, 0.120, 356947], // Thresh
+      [89, 1, 0.518, 0.082, 0.100, 225034],  // Leona
+      [267, 1, 0.514, 0.100, 0.015, 276327], // Nami
+      [53, 1, 0.509, 0.076, 0.170, 209914],  // Blitzcrank
+      [12, 1, 0.512, 0.069, 0.030, 189416],  // Alistar
+      [201, 2, 0.519, 0.049, 0.060, 134070], // Braum
+      [235, 2, 0.510, 0.057, 0.015, 157205], // Senna
+      [117, 2, 0.502, 0.118, 0.160, 324346], // Lulu
     ]);
 
     return {
@@ -1519,6 +1544,8 @@ export class OpGgClient {
   }
 
   private traducirItem(id: number): string {
+    const dyn = this.dynamicItemNames.get(id);
+    if (dyn) return dyn;
     if (this.translator) {
       const itemMap = (this.translator as any).itemMap as Map<string, { id: number; name: string }> | undefined;
       if (itemMap) {
@@ -1547,20 +1574,26 @@ export class OpGgClient {
       6699: 'Cicloespada Voltaica',
       6695: 'Colmillo de Serpiente',
       6697: 'Soberbia',
+      6698: 'Hidra Profana',
+      6694: 'Rencor de Serylda',
       3508: 'Segador de Esencia',
       3071: 'Cuchilla Negra',
       3161: 'Lanza de Shojin',
       3094: 'Cañón de Fuego Rápido',
       3031: 'Filo del Infinito',
+      3032: 'Flechas Salvajes de Yun Tal',
       3033: 'Recordatorio Mortal',
       3078: 'Fuerza de la Trinidad',
       3053: 'Guantelete de Sterak',
       3156: 'Fauces de Malmortius',
       3026: 'Ángel Guardián',
       3072: 'Sanguinaria',
+      3139: 'Cimitarra Mercurial',
+      6672: 'Matakrakens',
       6676: 'El Coleccionista',
       3036: 'Recuerdos de Lord Dominik',
       3118: 'Malignidad',
+      4628: 'Enfoque al Horizonte',
       4645: 'Llamasombría',
       3157: 'Reloj de Arena de Zhonya',
       3089: 'Sombrero Mortal de Rabadon',
@@ -1568,9 +1601,12 @@ export class OpGgClient {
       3137: 'Florescencia Sepulcral',
       3100: 'Perdición del Liche',
       2503: 'Antorcha de Fuego Negro',
+      2502: 'Desesperanza Eterna',
+      2504: 'Rookern Kaénico',
       6655: 'Compañero de Luden',
       6653: 'Tormento de Liandry',
       6657: 'Vara de las Edades',
+      6665: 'Jak\'Sho, el Proteico',
       3020: 'Botas de Hechicero',
       4629: 'Impulso Cósmico',
       4646: 'Sobrecarga Tormentosa',
@@ -1579,6 +1615,7 @@ export class OpGgClient {
       3116: 'Cetro de Cristal de Rylai',
       3152: 'Cintomisil Hextech',
       3040: 'Abrazo del Serafín',
+      3003: 'Báculo del Arcángel',
       6610: 'Cielo Desgarrado',
       6692: 'Eclipse',
       6333: 'Danza de la Muerte',
@@ -1597,9 +1634,12 @@ export class OpGgClient {
       3085: 'Huracán de Runaan',
       3124: 'Espadafuria de Guinsoo',
       3004: 'Manamune',
+      3042: 'Muramana',
       1082: 'Sello Oscuro',
       3041: 'Robaalmas de Mejai',
       2031: 'Poción Reutilizable',
+      3119: 'Llegada del Invierno',
+      3121: 'Fimbulwinter',
     };
     return nombresComunes[id] || `Objeto (${id})`;
   }
@@ -1619,7 +1659,7 @@ export class OpGgClient {
       8017: 'Corte',
       8299: 'Último Esfuerzo',
       8229: 'Cometa Arcano',
-      8992: 'Cometa Arcano',
+      8992: 'Toque de la Muerte Ígnea',
       8214: 'Invocación de Aery',
       8230: 'Fase Veloz',
       8275: 'Capa del Nimbo',

@@ -8,6 +8,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ReporteSinBordes {
     pub is_borderless: bool,
     pub window_mode: i32,
@@ -15,6 +16,7 @@ pub struct ReporteSinBordes {
 }
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ResultadoAplicarSinBordes {
     pub success: bool,
     pub config_path: String,
@@ -41,6 +43,26 @@ pub fn encontrar_ruta_game_cfg(ruta_manual: Option<&str>) -> Option<PathBuf> {
         };
         if cand.exists() {
             return Some(cand);
+        }
+    }
+
+    let json_installs = Path::new(r"C:\ProgramData\Riot Games\RiotClientInstalls.json");
+    if json_installs.exists() {
+        if let Ok(contenido) = fs::read_to_string(json_installs) {
+            if let Ok(val) = serde_json::from_str::<serde_json::Value>(&contenido) {
+                if let Some(obj) = val.get("associated_client").and_then(|v| v.as_object()) {
+                    for (clave_path, _) in obj {
+                        if clave_path.to_lowercase().contains("league of legends") {
+                            let cand = Path::new(clave_path.trim_end_matches(&['/', '\\'][..]))
+                                .join("Config")
+                                .join("game.cfg");
+                            if cand.exists() {
+                                return Some(cand);
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 

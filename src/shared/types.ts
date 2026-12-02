@@ -485,6 +485,8 @@ export interface AppSettings {
   leagueInstallationPath?: string;
   onboardingCompleted?: boolean;
   preferredLocale?: string;
+  overlayEnabled?: boolean;
+  lowResourceMode?: boolean;
 }
 
 // ==========================================

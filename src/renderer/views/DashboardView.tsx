@@ -1,406 +1,473 @@
 import React, { useState, useEffect } from 'react';
 import {
-  AlertCircle,
-  Zap,
-  Wifi,
-  WifiOff,
-  Activity,
-  Swords,
-  Layers,
-  AlertTriangle,
   CheckCircle2,
+  XCircle,
+  Clock,
+  Shield,
+  Zap,
+  Monitor,
+  Layers,
+  Eye,
+  Sword,
+  BookOpen,
+  User,
+  Settings,
+  Cpu,
+  AlertTriangle,
+  ArrowUpRight,
 } from 'lucide-react';
-import type { LcuConnectionState, GameflowPhase, ReadyCheckEvent, TipoModo } from '../../shared/types';
-import { obtenerNombreModo } from '../../shared/types';
+import type { LcuConnectionState, GameflowPhase, TipoModo } from '../../shared/types';
 import { formatGameflowPhase } from '../../shared/constants';
+import { P3rViewHeader } from '../components/p3r/P3rViewHeader';
 import { P3rButton } from '../components/p3r/P3rButton';
 import { P3rBadge } from '../components/p3r/P3rBadge';
-import char1CutIn from '../../assets/p3r/char1.png';
+import char1Img from '../../assets/p3r/char1.png';
 
 interface DashboardViewProps {
   lcuState: LcuConnectionState;
-  mainLcuState?: LcuConnectionState;
   gameflow: GameflowPhase;
-  gameMode?: TipoModo | null;
-  readyCheck: ReadyCheckEvent | null;
   autoAcceptEnabled: boolean;
   autoAcceptDelay: number;
-  autoAcceptLastAction?: string;
-  autoAcceptLastTimestamp?: number;
-  autoAcceptPollingActive?: boolean;
-  lastConnectionError?: string | null;
-  lcuPort?: number | null;
-  lastIpcTimestamp?: string;
-  lastIpcEvent?: string;
+  displayPatch?: string;
+  overlayEnabled?: boolean;
+  lowResourceMode?: boolean;
   onToggleAutoAccept: () => void;
   onChangeDelay: (seconds: number) => void;
-  onRefreshLcu?: () => void;
+  onToggleOverlayEnabled?: (enabled: boolean) => void;
+  onToggleLowResourceMode?: (enabled: boolean) => void;
+  onNavigate?: (tab: 'dashboard' | 'champ-select' | 'matchup' | 'profile' | 'settings') => void;
 }
+
+const DELAY_PRESETS = [0, 1, 2, 3, 5];
 
 export const DashboardView: React.FC<DashboardViewProps> = ({
   lcuState,
   gameflow,
-  gameMode,
-  readyCheck,
   autoAcceptEnabled,
   autoAcceptDelay,
-  autoAcceptLastAction,
-  autoAcceptLastTimestamp,
+  displayPatch = '26.23',
+  overlayEnabled = true,
+  lowResourceMode = false,
   onToggleAutoAccept,
   onChangeDelay,
+  onToggleOverlayEnabled,
+  onToggleLowResourceMode,
+  onNavigate,
 }) => {
-  const [borderlessState, setBorderlessState] = useState<{
+  const [borderlessStatus, setBorderlessStatus] = useState<{
     isBorderless: boolean;
+    windowMode: number;
     configPath: string;
-    checked: boolean;
-    applying: boolean;
-    appliedSuccess: boolean;
-  }>({
-    isBorderless: true,
-    configPath: '',
-    checked: false,
-    applying: false,
-    appliedSuccess: false,
-  });
+  } | null>(null);
+  const [applyingBorderless, setApplyingBorderless] = useState(false);
+  const [activeGameMode, setActiveGameMode] = useState<TipoModo | null>(null);
+  const [overlayMsg, setOverlayMsg] = useState<string | null>(null);
 
   useEffect(() => {
-    if (window.api?.checkBorderless) {
-      window.api
-        .checkBorderless()
-        .then((res) => {
-          if (res) {
-            setBorderlessState((prev) => ({
-              ...prev,
-              isBorderless: res.isBorderless,
-              configPath: res.configPath,
-              checked: true,
-            }));
-          }
-        })
-        .catch(() => {});
-    }
+    const api = window.api;
+    if (!api) return;
+
+    api.checkBorderless?.().then(setBorderlessStatus).catch(() => {});
+    api.getGameMode?.().then(setActiveGameMode).catch(() => {});
+
+    const unsubMode = api.onGameModeChanged?.((mode) => {
+      setActiveGameMode(mode);
+    });
+
+    return () => {
+      if (typeof unsubMode === 'function') unsubMode();
+    };
   }, []);
 
   const handleApplyBorderless = async () => {
     if (!window.api?.applyBorderless) return;
-    setBorderlessState((prev) => ({ ...prev, applying: true }));
+    setApplyingBorderless(true);
+    setOverlayMsg(null);
     try {
       const res = await window.api.applyBorderless();
-      if (res && res.success) {
-        setBorderlessState((prev) => ({
-          ...prev,
+      if (res.success) {
+        setBorderlessStatus((prev) => ({
           isBorderless: true,
-          applying: false,
-          appliedSuccess: true,
+          windowMode: 2,
+          configPath: res.configPath || prev?.configPath || 'game.cfg',
         }));
-      } else {
-        setBorderlessState((prev) => ({ ...prev, applying: false }));
+        setOverlayMsg('Modo Sin Bordes aplicado correctamente en game.cfg.');
       }
     } catch {
-      setBorderlessState((prev) => ({ ...prev, applying: false }));
+      setOverlayMsg('No se pudo modificar game.cfg automáticamente.');
+    } finally {
+      setApplyingBorderless(false);
     }
   };
 
-  const handleToggleOverlay = async () => {
-    if (window.api?.overlayToggle) {
-      await window.api.overlayToggle();
+  const handleToggleOverlayPreview = async () => {
+    if (!window.api?.overlayToggle) return;
+    try {
+      const res = await window.api.overlayToggle();
+      setOverlayMsg(
+        res.visible
+          ? 'Overlay activado en pantalla (Ctrl+Shift+O para alternar).'
+          : 'Overlay ocultado.'
+      );
+    } catch {
+      setOverlayMsg('Overlay disponible dentro de partidas LoL en curso.');
     }
   };
+
+  const isConnected = lcuState === 'connected';
+  const isConnecting = lcuState === 'connecting';
+
+  const quickModules: Array<{
+    id: 'champ-select' | 'matchup' | 'profile' | 'settings';
+    num: string;
+    title: string;
+    desc: string;
+    tag: string;
+    icon: React.FC<{ className?: string }>;
+    accent: string;
+  }> = [
+    {
+      id: 'champ-select',
+      num: '02',
+      title: 'Draft & Auto-Pick',
+      desc: 'Counters OP.GG en vivo, hover y lock automático por rol.',
+      tag: gameflow === 'ChampSelect' ? 'EN CURSO' : 'LISTO',
+      icon: Sword,
+      accent: 'border-[#1CE8FF]/60 hover:border-[#1CE8FF]',
+    },
+    {
+      id: 'matchup',
+      num: '03',
+      title: 'Meta & Runas OP.GG',
+      desc: `Parche ${displayPatch} actualizado con builds, órdenes e items.`,
+      tag: `PARCHE ${displayPatch}`,
+      icon: BookOpen,
+      accent: 'border-[#0B5CFF]/60 hover:border-[#1CE8FF]',
+    },
+    {
+      id: 'profile',
+      num: '04',
+      title: 'Perfil de Invocador',
+      desc: 'Rango, maestrías e historial de partidas con objetos.',
+      tag: 'SYNC LCU',
+      icon: User,
+      accent: 'border-[#184282] hover:border-[#1CE8FF]',
+    },
+    {
+      id: 'settings',
+      num: '05',
+      title: 'Preferencias & Eco',
+      desc: 'Prioridad de campeones, hechizos D/F y modo ultra-ligero.',
+      tag: lowResourceMode ? 'ECO ACTIVO' : 'CONFIG',
+      icon: Settings,
+      accent: 'border-[#184282] hover:border-[#1CE8FF]',
+    },
+  ];
 
   return (
-    <div className="max-w-6xl mx-auto space-y-6 pb-8">
-      {/* Cabecera con Arte P3R */}
-      <div className="relative overflow-hidden bg-[#050E20] border-2 border-[#16335F] p3r-bevel p3r-shadow-hard-lg">
-        {/* Render de combate con máscara diagonal */}
-        <div
-          className="absolute right-0 top-0 bottom-0 w-1/2 md:w-5/12 pointer-events-none opacity-40 md:opacity-75 mix-blend-screen"
-          style={{
-            clipPath: 'polygon(25% 0, 100% 0, 100% 100%, 0% 100%)',
-          }}
-        >
-          <img
-            src={char1CutIn}
-            alt="P3R Cut-In"
-            className="w-full h-full object-cover object-left"
-          />
-          <div className="absolute inset-0 bg-gradient-to-r from-[#050E20] via-transparent to-transparent" />
+    <div className="space-y-6">
+      <P3rViewHeader
+        kicker="S.E.E.S. COMANDO"
+        title="PANEL TÁCTICO"
+        subtitle="Supervisión en tiempo real del cliente LCU, auto-aceptación humana, meta OP.GG y asistencia in-game."
+        ghostWord="COMMAND"
+        artSrc={char1Img}
+        badgeLabel={isConnected ? 'LCU ONLINE' : isConnecting ? 'ENLAZANDO' : 'EN ESPERA'}
+        badgeVariant={isConnected ? 'green' : isConnecting ? 'blue' : 'yellow'}
+        actions={
+          onNavigate && (
+            <P3rButton
+              variant="cyan"
+              size="md"
+              icon={<Sword className="w-4 h-4" />}
+              onClick={() => onNavigate('champ-select')}
+            >
+              IR A SELECCIÓN
+            </P3rButton>
+          )
+        }
+      />
+
+      {/* Fila Principal de Telemetría (3 tarjetas P3R) */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        {/* Tarjeta 1: Enlace Cliente LoL */}
+        <div className="p3r-card bg-[#061430] border-2 border-[#184282] p3r-bevel p3r-shadow-hard p-5 relative overflow-hidden">
+          <div className="flex items-center justify-between mb-3">
+            <span className="text-[11px] font-p3r-head font-black uppercase tracking-widest text-[#7DA8D6]">
+              ENLACE LCU
+            </span>
+            {isConnected ? (
+              <CheckCircle2 className="w-5 h-5 text-[#00F0A8]" />
+            ) : (
+              <XCircle className="w-5 h-5 text-[#FF2352]" />
+            )}
+          </div>
+          <div className="text-2xl font-p3r font-black uppercase tracking-wider text-white">
+            {isConnected ? 'CONECTADO' : isConnecting ? 'CONECTANDO...' : 'SIN CLIENTE'}
+          </div>
+          <p className="text-xs text-[#7DA8D6] mt-1.5 font-mono">
+            {isConnected
+              ? 'Escucha pasiva activa vía lockfile local.'
+              : 'Modo reposo ultra-ligero (0 procesos PowerShell).'}
+          </p>
         </div>
 
-        <div className="absolute inset-0 p3r-hatch pointer-events-none opacity-60" />
-
-        <div className="relative z-10 p-6 flex items-center justify-between">
-          <div>
-            <div className="flex items-center space-x-2 mb-2">
-              <P3rBadge label="PARCHE 26.20" variant="cyan" />
-            </div>
-            <h1 className="text-3xl md:text-4xl font-black text-white tracking-wider font-p3r uppercase">
-              INICIO
-            </h1>
+        {/* Tarjeta 2: Fase y Parche */}
+        <div className="p3r-card bg-[#061430] border-2 border-[#184282] p3r-bevel p3r-shadow-hard p-5 relative overflow-hidden">
+          <div className="flex items-center justify-between mb-3">
+            <span className="text-[11px] font-p3r-head font-black uppercase tracking-widest text-[#7DA8D6]">
+              FASE / META ACTUAL
+            </span>
+            <Shield className="w-5 h-5 text-[#1CE8FF]" />
+          </div>
+          <div className="text-2xl font-p3r font-black uppercase tracking-wider text-[#1CE8FF] truncate">
+            {formatGameflowPhase(gameflow)}
+          </div>
+          <div className="mt-2 flex items-center space-x-2">
+            <P3rBadge label={`OP.GG PARCHE ${displayPatch}`} variant="cyan" />
+            {activeGameMode && (
+              <P3rBadge
+                label={activeGameMode === 'arena' ? 'ARENA' : 'ARAM CAOS'}
+                variant="yellow"
+              />
+            )}
           </div>
         </div>
-      </div>
 
-      {/* Aviso breve solo si hay un problema real */}
-      {lcuState === 'disconnected' && (
-        <div className="p-4 bg-[#21090D] border-2 border-[#FF1744] flex items-center space-x-3 text-[#FF1744] text-xs p3r-cut-tr">
-          <AlertCircle className="w-5 h-5 shrink-0" />
-          <span className="font-bold">No se detecta el cliente de LoL. Abre el cliente de League of Legends para comenzar.</span>
-        </div>
-      )}
-
-      {/* Alerta de ReadyCheck en curso */}
-      {readyCheck && readyCheck.state === 'InProgress' && (
-        <div className="bg-[#FFE277]/10 border-2 border-[#FFE277] p-5 p3r-bevel p3r-shadow-hard flex items-center justify-between animate-p3r-slide">
-          <div className="flex items-center space-x-4">
-            <div className="w-10 h-10 bg-[#FFE277] text-[#030814] flex items-center justify-center transform -skew-x-8">
-              <Zap className="w-6 h-6 transform skew-x-8 font-black" />
-            </div>
+        {/* Tarjeta 3: Perfil de Rendimiento */}
+        <div className="p3r-card bg-[#061430] border-2 border-[#184282] p3r-bevel p3r-shadow-hard p-5 relative overflow-hidden">
+          <div className="flex items-center justify-between mb-3">
+            <span className="text-[11px] font-p3r-head font-black uppercase tracking-widest text-[#7DA8D6]">
+              CONSUMO Y RENDIMIENTO
+            </span>
+            <Cpu className="w-5 h-5 text-[#00F0A8]" />
+          </div>
+          <div className="flex items-center justify-between">
             <div>
-              <h3 className="text-lg font-black text-white tracking-wider font-p3r uppercase">
-                Partida encontrada
-              </h3>
-              <p className="text-xs text-[#E2E8F0] mt-0.5">
-                {autoAcceptEnabled
-                  ? `Aceptando en ${autoAcceptDelay}s`
-                  : 'Acepta en el cliente.'}
+              <div className="text-xl font-p3r font-black uppercase tracking-wider text-white">
+                {lowResourceMode ? 'MODO ULTRA-LIGERO' : 'MOTOR P3R FLUIDO'}
+              </div>
+              <p className="text-xs text-[#7DA8D6] mt-1">
+                {lowResourceMode
+                  ? 'Animaciones y overlays pausados para mínimos FPS/RAM.'
+                  : 'GPU ligera sin blur; OCR solo activo en Arena/ARAM Caos.'}
               </p>
             </div>
           </div>
-          <span className="text-xs uppercase tracking-widest font-mono bg-[#030814] px-4 py-1.5 text-[#FFE277] border border-[#FFE277] font-black transform -skew-x-8">
-            <span className="transform skew-x-8 inline-block">{readyCheck.playerResponse}</span>
-          </span>
+          {onToggleLowResourceMode && (
+            <button
+              type="button"
+              onClick={() => onToggleLowResourceMode(!lowResourceMode)}
+              className={`mt-3 w-full py-1.5 px-3 border text-[11px] font-p3r-head font-black uppercase tracking-wider transition cursor-pointer ${
+                lowResourceMode
+                  ? 'bg-[#00F0A8]/15 border-[#00F0A8] text-[#00F0A8]'
+                  : 'bg-[#020A1B] border-[#184282] text-[#89A8CC] hover:border-[#1CE8FF] hover:text-white'
+              }`}
+            >
+              {lowResourceMode ? 'DESACTIVAR MODO ECO' : 'ACTIVAR MODO ULTRA-LIGERO'}
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Accesos Tácticos Rápidos */}
+      {onNavigate && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+          {quickModules.map((mod) => {
+            const Icon = mod.icon;
+            return (
+              <button
+                key={mod.id}
+                type="button"
+                onClick={() => onNavigate(mod.id)}
+                className={`group text-left bg-[#040E24] border-2 ${mod.accent} p3r-bevel-sm p-4 transition-all hover:-translate-y-0.5 p3r-shadow-hard cursor-pointer`}
+              >
+                <div className="flex items-center justify-between mb-2">
+                  <span className="font-p3r font-black text-xs text-[#1CE8FF] tracking-widest">
+                    {mod.num}
+                  </span>
+                  <span className="text-[10px] font-mono font-bold px-2 py-0.5 bg-[#061430] border border-[#184282] text-[#C6F8FF]">
+                    {mod.tag}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center space-x-2">
+                    <Icon className="w-4 h-4 text-[#1CE8FF]" />
+                    <span className="font-p3r font-black text-sm uppercase tracking-wider text-white group-hover:text-[#1CE8FF] transition-colors">
+                      {mod.title}
+                    </span>
+                  </div>
+                  <ArrowUpRight className="w-4 h-4 text-[#7DA8D6] group-hover:text-[#1CE8FF] transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                </div>
+                <p className="text-[11px] text-[#7DA8D6] mt-1.5 leading-relaxed">{mod.desc}</p>
+              </button>
+            );
+          })}
         </div>
       )}
 
-      {/* Tarjetas de Conexión, Fase y Modo de Juego */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-        {/* Conexión */}
-        <div className="bg-[#050E20] p-5 border-2 border-[#16335F] p3r-bevel p3r-shadow-hard flex items-center space-x-4">
-          <div
-            className={`w-14 h-14 flex items-center justify-center transform -skew-x-8 shrink-0 ${
-              lcuState === 'connected'
-                ? 'bg-[#00E676]/15 text-[#00E676] border-2 border-[#00E676]'
-                : lcuState === 'connecting'
-                ? 'bg-[#FFE277]/15 text-[#FFE277] border-2 border-[#FFE277]'
-                : 'bg-[#FF1744]/15 text-[#FF1744] border-2 border-[#FF1744]'
-            }`}
-          >
-            <div className="transform skew-x-8">
-              {lcuState === 'connected' ? (
-                <Wifi className="w-7 h-7" />
-              ) : (
-                <WifiOff className="w-7 h-7" />
-              )}
-            </div>
-          </div>
-
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center justify-between">
-              <span className="text-[10px] text-[#7E9BB8] font-black uppercase tracking-wider font-p3r-head">
-                Cliente de LoL
-              </span>
-              <P3rBadge
-                label={lcuState === 'connected' ? 'Conectado' : lcuState === 'connecting' ? 'Conectando' : 'Desconectado'}
-                variant={lcuState === 'connected' ? 'green' : lcuState === 'connecting' ? 'yellow' : 'red'}
-              />
-            </div>
-            <div className="text-lg font-bold text-white tracking-wide truncate mt-0.5 font-p3r-head">
-              {lcuState === 'connected'
-                ? 'Conectado'
-                : lcuState === 'connecting'
-                ? 'Conectando...'
-                : 'Desconectado'}
-            </div>
-          </div>
-        </div>
-
-        {/* Fase */}
-        <div className="bg-[#050E20] p-5 border-2 border-[#16335F] p3r-bevel p3r-shadow-hard flex items-center space-x-4">
-          <div className="w-14 h-14 bg-[#0066FF]/20 text-[#00E5FF] border-2 border-[#0066FF] flex items-center justify-center transform -skew-x-8 shrink-0">
-            <div className="transform skew-x-8">
-              <Activity className="w-7 h-7" />
-            </div>
-          </div>
-
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center justify-between">
-              <span className="text-[10px] text-[#7E9BB8] font-black uppercase tracking-wider font-p3r-head">
-                Fase
-              </span>
-            </div>
-            <div className="text-2xl font-black font-mono text-white tracking-wider truncate mt-0.5">
-              {formatGameflowPhase(gameflow)}
-            </div>
-          </div>
-        </div>
-
-        {/* Modo de juego */}
-        <div className="bg-[#050E20] p-5 border-2 border-[#16335F] p3r-bevel p3r-shadow-hard flex items-center space-x-4">
-          <div className="w-14 h-14 bg-[#FFE277]/15 text-[#FFE277] border-2 border-[#FFE277] flex items-center justify-center transform -skew-x-8 shrink-0">
-            <div className="transform skew-x-8">
-              <Swords className="w-7 h-7" />
-            </div>
-          </div>
-
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center justify-between">
-              <span className="text-[10px] text-[#7E9BB8] font-black uppercase tracking-wider font-p3r-head">
-                Modo de juego
-              </span>
-              <P3rBadge
-                label={
-                  gameMode === 'arena'
-                    ? 'Arena'
-                    : gameMode === 'aram_mayhem'
-                    ? 'ARAM Caos'
-                    : gameMode === 'aram'
-                    ? 'ARAM'
-                    : gameMode === 'normal'
-                    ? 'Normal'
-                    : gameMode === 'ranked'
-                    ? 'Ranked'
-                    : 'Sin partida'
-                }
-                variant={
-                  gameMode === 'arena'
-                    ? 'green'
-                    : gameMode === 'aram_mayhem'
-                    ? 'yellow'
-                    : gameMode === 'aram'
-                    ? 'cyan'
-                    : gameMode === 'normal'
-                    ? 'cyan'
-                    : gameMode === 'ranked'
-                    ? 'yellow'
-                    : 'neutral'
-                }
-              />
-            </div>
-            <div className="text-xl font-black font-mono text-white tracking-wider truncate mt-0.5">
-              {obtenerNombreModo(gameMode)}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Panel del Overlay In-Game y Estado de Pantalla de LoL */}
-      <div className="bg-[#050E20] p-6 border-2 border-[#16335F] p3r-bevel p3r-shadow-hard space-y-4">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="space-y-1.5">
-            <div className="flex items-center space-x-3">
-              <h3 className="text-lg font-black text-white uppercase tracking-wider font-p3r flex items-center gap-2">
-                <Layers className="w-5 h-5 text-[#00E5FF]" />
-                Overlay In-Game
-              </h3>
-              <P3rBadge
-                label={borderlessState.isBorderless ? 'Listo para superposición' : 'Requiere Sin Bordes'}
-                variant={borderlessState.isBorderless ? 'green' : 'yellow'}
-              />
-            </div>
-            <p className="text-xs text-[#CBD5E1]">
-              Muestra automáticamente los tiers de mejoras (S+/S/A/B/C/D) y porcentajes de Pick Rate sobre el juego en ARAM Caos y Arena.
-            </p>
-            <p className="text-[11px] text-[#7E9BB8] font-mono">
-              Atajo rápido para mostrar u ocultar: <strong className="text-[#00E5FF]">Ctrl + Shift + O</strong>
-            </p>
-          </div>
-
-          <div className="flex items-center gap-3 shrink-0">
-            <P3rButton
-              variant="secondary"
-              size="md"
-              onClick={handleToggleOverlay}
-            >
-              Mostrar / Ocultar Overlay
-            </P3rButton>
-          </div>
-        </div>
-
-        {/* Advertencia si LoL está en pantalla completa exclusiva */}
-        {!borderlessState.isBorderless && borderlessState.checked && (
-          <div className="p-4 bg-[#2A1805] border-2 border-[#FFE277] flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs text-[#FFE277] p3r-bevel">
+      {/* Control de Auto-Accept y Overlay In-Game */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        {/* Auto-Accept Card */}
+        <div className="bg-[#061430] border-2 border-[#184282] p3r-bevel p3r-shadow-hard p-6 space-y-5">
+          <div className="flex items-start justify-between gap-4">
             <div className="flex items-start space-x-3">
-              <AlertTriangle className="w-5 h-5 text-[#FFE277] shrink-0 mt-0.5" />
+              <div className="w-10 h-10 bg-[#0A62D0]/25 border border-[#1CE8FF]/50 p3r-bevel-sm flex items-center justify-center shrink-0">
+                <Zap className="w-5 h-5 text-[#1CE8FF]" />
+              </div>
               <div>
-                <strong className="text-white block font-p3r-head uppercase tracking-wider">
-                  LoL está en Pantalla Completa exclusiva
-                </strong>
-                <span className="text-[#CBD5E1] text-[11px] leading-relaxed">
-                  DirectX exclusivo oculta cualquier ventana superpuesta. Para que el overlay se mantenga siempre visible sobre League of Legends, la pantalla debe configurarse en "Sin bordes".
-                </span>
+                <h2 className="font-p3r font-black text-lg uppercase tracking-wider text-white">
+                  AUTO-ACEPTACIÓN HUMANA
+                </h2>
+                <p className="text-xs text-[#7DA8D6] mt-0.5">
+                  Acepta el ReadyCheck automáticamente con un retardo configurable y variación natural.
+                </p>
               </div>
             </div>
 
-            <P3rButton
-              variant="cyan"
-              size="sm"
-              onClick={handleApplyBorderless}
-              disabled={borderlessState.applying}
-            >
-              {borderlessState.applying ? 'Aplicando...' : 'Configurar LoL en Sin Bordes (1 clic)'}
-            </P3rButton>
-          </div>
-        )}
-
-        {borderlessState.appliedSuccess && (
-          <div className="p-3 bg-[#062615] border border-[#00E676] flex items-center space-x-2 text-xs text-[#00E676]">
-            <CheckCircle2 className="w-4 h-4 shrink-0" />
-            <span>LoL configurado en "Sin Bordes" con éxito. El overlay se mantendrá siempre por encima del juego.</span>
-          </div>
-        )}
-      </div>
-
-      {/* Auto-Accept */}
-      <div className="bg-[#050E20] p-6 border-2 border-[#16335F] p3r-bevel p3r-shadow-hard space-y-5">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-5">
-          <div className="space-y-3">
-            <div className="flex items-center space-x-3">
-              <h3 className="text-lg font-black text-white uppercase tracking-wider font-p3r">
-                Auto-accept
-              </h3>
-              <P3rBadge
-                label={autoAcceptEnabled ? 'Activo' : 'Inactivo'}
-                variant={autoAcceptEnabled ? 'green' : 'neutral'}
-              />
-            </div>
-
-            {/* Selector de Retardo */}
-            <div className="flex items-center space-x-3 text-xs text-white">
-              <span className="text-[#7E9BB8] font-bold uppercase tracking-wider font-p3r-head">Retardo:</span>
-              <span className="font-mono bg-[#030814] border border-[#16335F] px-3 py-1 text-[#00E5FF] font-bold text-sm transform -skew-x-8">
-                <span className="transform skew-x-8 inline-block">{autoAcceptDelay}s</span>
-              </span>
-              <input
-                type="range"
-                min="0"
-                max="8"
-                step="1"
-                value={autoAcceptDelay}
-                onChange={(e) => onChangeDelay(Number(e.target.value))}
-                className="accent-[#0066FF] cursor-pointer w-40"
-              />
-            </div>
-          </div>
-
-          <div className="shrink-0">
-            <P3rButton
-              variant={autoAcceptEnabled ? 'cyan' : 'primary'}
-              size="lg"
+            <button
+              type="button"
               onClick={onToggleAutoAccept}
+              className={`px-4 py-1.5 border-2 font-p3r font-black text-xs uppercase tracking-wider transform -skew-x-10 transition cursor-pointer shrink-0 ${
+                autoAcceptEnabled
+                  ? 'bg-[#00F0A8] text-[#020A1B] border-white'
+                  : 'bg-[#020A1B] text-[#7DA8D6] border-[#184282] hover:border-[#1CE8FF]'
+              }`}
             >
-              {autoAcceptEnabled ? 'Desactivar' : 'Activar'}
-            </P3rButton>
+              <span className="transform skew-x-10 inline-block">
+                {autoAcceptEnabled ? 'ACTIVO' : 'INACTIVO'}
+              </span>
+            </button>
+          </div>
+
+          <div className="bg-[#020A1B] border border-[#184282] p-4 space-y-3 p3r-cut-tr">
+            <div className="flex items-center justify-between text-xs">
+              <span className="flex items-center space-x-1.5 text-[#C6F8FF] font-bold uppercase font-p3r-head">
+                <Clock className="w-3.5 h-3.5 text-[#1CE8FF]" />
+                <span>Retardo de respuesta</span>
+              </span>
+              <span className="font-mono font-black text-[#1CE8FF] text-sm">
+                {autoAcceptDelay}s
+              </span>
+            </div>
+
+            <input
+              type="range"
+              min="0"
+              max="8"
+              step="1"
+              value={autoAcceptDelay}
+              onChange={(e) => onChangeDelay(Number(e.target.value))}
+              className="w-full accent-[#1CE8FF] cursor-pointer"
+            />
+
+            <div className="flex items-center justify-between gap-2 pt-1">
+              {DELAY_PRESETS.map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => onChangeDelay(preset)}
+                  className={`flex-1 py-1 text-xs font-mono font-bold border transition cursor-pointer ${
+                    autoAcceptDelay === preset
+                      ? 'bg-[#1CE8FF] text-[#020A1B] border-[#1CE8FF]'
+                      : 'bg-[#061430] text-[#7DA8D6] border-[#184282] hover:border-[#1CE8FF] hover:text-white'
+                  }`}
+                >
+                  {preset}s
+                </button>
+              ))}
+            </div>
           </div>
         </div>
 
-        {autoAcceptLastAction && (
-          <div className="pt-3 border-t border-[#16335F] flex items-center justify-between text-xs font-mono text-[#7E9BB8]">
-            <span>Última acción: <strong className="text-white">{autoAcceptLastAction}</strong></span>
-            {autoAcceptLastTimestamp && (
-              <span>{new Date(autoAcceptLastTimestamp).toLocaleTimeString()}</span>
+        {/* Overlay Arena / ARAM Caos & Borderless */}
+        <div className="bg-[#061430] border-2 border-[#184282] p3r-bevel p3r-shadow-hard p-6 space-y-4">
+          <div className="flex items-start justify-between gap-4">
+            <div className="flex items-start space-x-3">
+              <div className="w-10 h-10 bg-[#0A62D0]/25 border border-[#1CE8FF]/50 p3r-bevel-sm flex items-center justify-center shrink-0">
+                <Layers className="w-5 h-5 text-[#FFD836]" />
+              </div>
+              <div>
+                <h2 className="font-p3r font-black text-lg uppercase tracking-wider text-white">
+                  OVERLAY IN-GAME (ARENA / ARAM)
+                </h2>
+                <p className="text-xs text-[#7DA8D6] mt-0.5">
+                  Lee aumentos en pantalla mediante OCR bajo demanda. Pulsa{' '}
+                  <kbd className="px-1.5 py-0.5 bg-[#020A1B] border border-[#184282] text-[#1CE8FF] font-mono">
+                    Ctrl+Shift+O
+                  </kbd>{' '}
+                  para mostrar u ocultar.
+                </p>
+              </div>
+            </div>
+
+            {onToggleOverlayEnabled && (
+              <button
+                type="button"
+                onClick={() => onToggleOverlayEnabled(!overlayEnabled)}
+                className={`px-3 py-1 border font-p3r font-black text-[11px] uppercase tracking-wider cursor-pointer shrink-0 ${
+                  overlayEnabled
+                    ? 'bg-[#1CE8FF]/15 border-[#1CE8FF] text-[#1CE8FF]'
+                    : 'bg-[#020A1B] border-[#184282] text-[#7DA8D6]'
+                }`}
+              >
+                {overlayEnabled ? 'HABILITADO' : 'DESACTIVADO'}
+              </button>
             )}
           </div>
-        )}
+
+          <div className="bg-[#020A1B] border border-[#184282] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start space-x-2.5">
+              <Monitor
+                className={`w-4 h-4 mt-0.5 shrink-0 ${
+                  borderlessStatus?.isBorderless ? 'text-[#00F0A8]' : 'text-[#FFD836]'
+                }`}
+              />
+              <div className="text-xs">
+                <div className="font-bold text-white flex items-center space-x-1.5">
+                  <span>
+                    {borderlessStatus?.isBorderless
+                      ? 'Cliente configurado en Ventana Sin Bordes'
+                      : 'Requiere modo Ventana Sin Bordes'}
+                  </span>
+                  {!borderlessStatus?.isBorderless && borderlessStatus && (
+                    <AlertTriangle className="w-3.5 h-3.5 text-[#FFD836]" />
+                  )}
+                </div>
+                <div className="text-[11px] text-[#7DA8D6] font-mono mt-0.5 truncate max-w-xs">
+                  {borderlessStatus?.configPath || 'Detectando ruta Config/game.cfg...'}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center space-x-2 shrink-0">
+              {!borderlessStatus?.isBorderless && (
+                <P3rButton
+                  variant="gold"
+                  size="sm"
+                  onClick={handleApplyBorderless}
+                  disabled={applyingBorderless}
+                >
+                  {applyingBorderless ? 'APLICANDO...' : 'SIN BORDES 1-CLICK'}
+                </P3rButton>
+              )}
+              <P3rButton
+                variant="secondary"
+                size="sm"
+                icon={<Eye className="w-3.5 h-3.5" />}
+                onClick={handleToggleOverlayPreview}
+              >
+                PROBAR OVERLAY
+              </P3rButton>
+            </div>
+          </div>
+
+          {overlayMsg && (
+            <div className="text-xs font-mono px-3 py-2 bg-[#041D35] border border-[#1CE8FF]/50 text-[#C6F8FF]">
+              {overlayMsg}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

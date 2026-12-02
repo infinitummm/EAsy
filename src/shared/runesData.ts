@@ -283,10 +283,10 @@ export const RUNE_TREES: RuneTreeDefinition[] = [
         },
         {
           id: 8992,
-          key: 'ArcaneCometVariant',
-          name: 'Cometa arcano',
-          icon: 'perk-images/Styles/Sorcery/ArcaneComet/ArcaneComet.png',
-          shortDesc: 'Infligir daño con habilidades arroja un proyectil arcano sobre el campeón rival.',
+          key: 'DeathfireTouch',
+          name: 'Toque de la muerte ígnea',
+          icon: 'perk-images/Styles/Sorcery/DeathfireTouch/DEATHFIRE_TOUCH_KEYSTONE.png',
+          shortDesc: 'Al infligir daño a un campeón con una habilidad, lo quemas de forma prolongada.',
         },
       ],
       // Slot 1: Artefacto

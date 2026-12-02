@@ -1172,7 +1172,7 @@ export function getChampionName(id?: number | null, fallback = 'Campeón'): stri
 
 export function getChampionIconUrl(
   imageOrId?: string | number | null,
-  patch = '16.20.1'
+  patch = '16.23.1'
 ): string {
   if (imageOrId === undefined || imageOrId === null || imageOrId === '' || imageOrId === 0) {
     return GENERIC_CHAMPION_ICON_URL;

@@ -26,8 +26,8 @@
 body:not(.overlay-body) {
   margin: 0;
   padding: 0;
-  background-color: #030814;
-  color: #E2E8F0;
+  background-color: #020A1B;
+  color: #E6F0FA;
   overflow: hidden;
 }
 
@@ -39,45 +39,52 @@ body.overlay-body {
   overflow: hidden !important;
 }
 
-/* Persona 3 Reload Scrollbar - Hard-edge, angular */
+/* Persona 3 Reload Scrollbar - Angular */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: #050E20;
+  background: #020A1B;
 }
 ::-webkit-scrollbar-thumb {
-  background: #16335F;
+  background: #184282;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #0066FF;
+  background: #1CE8FF;
 }
 
-/* P3R Background Grid & Hatch Patterns */
+/* Dark Hour Ocean Stage Background (GPU-friendly gradients, zero blur) */
 .p3r-bg-darkhour {
-  background-color: #030814;
-  background-image: 
-    linear-gradient(rgba(0, 102, 255, 0.04) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(0, 102, 255, 0.04) 1px, transparent 1px);
-  background-size: 32px 32px;
+  background-color: #020A1B;
+  background-image:
+    radial-gradient(ellipse 85% 65% at 78% 12%, rgba(11, 92, 255, 0.22), transparent 62%),
+    radial-gradient(ellipse 60% 55% at 15% 88%, rgba(28, 232, 255, 0.11), transparent 58%),
+    linear-gradient(155deg, #020A1B 0%, #041330 48%, #020A1B 100%);
+}
+
+.p3r-grid-overlay {
+  background-image:
+    linear-gradient(rgba(28, 232, 255, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(28, 232, 255, 0.035) 1px, transparent 1px);
+  background-size: 36px 36px;
 }
 
 .p3r-hatch {
   background-image: repeating-linear-gradient(
     -45deg,
-    rgba(0, 102, 255, 0.05),
-    rgba(0, 102, 255, 0.05) 2px,
+    rgba(28, 232, 255, 0.045),
+    rgba(28, 232, 255, 0.045) 2px,
     transparent 2px,
-    transparent 8px
+    transparent 9px
   );
 }
 
 .p3r-hatch-active {
   background-image: repeating-linear-gradient(
     -45deg,
-    rgba(0, 229, 255, 0.12),
-    rgba(0, 229, 255, 0.12) 2px,
+    rgba(28, 232, 255, 0.14),
+    rgba(28, 232, 255, 0.14) 2px,
     transparent 2px,
     transparent 6px
   );
@@ -85,19 +92,23 @@ body.overlay-body {
 
 /* Hard Shadows without blur */
 .p3r-shadow-hard {
-  box-shadow: 4px 4px 0px 0px rgba(0, 0, 0, 0.95);
+  box-shadow: 4px 4px 0px 0px rgba(0, 0, 0, 0.92);
 }
 
 .p3r-shadow-hard-lg {
-  box-shadow: 7px 7px 0px 0px rgba(0, 0, 0, 0.95);
+  box-shadow: 7px 7px 0px 0px rgba(0, 0, 0, 0.92);
 }
 
 .p3r-shadow-blue {
-  box-shadow: 4px 4px 0px 0px #003B8F;
+  box-shadow: 5px 5px 0px 0px #0B4CF5;
 }
 
 .p3r-shadow-cyan {
-  box-shadow: 4px 4px 0px 0px #007799;
+  box-shadow: 4px 4px 0px 0px #0882A6;
+}
+
+.p3r-shadow-crimson {
+  box-shadow: 4px 4px 0px 0px #8C0C2A;
 }
 
 /* P3R Beveled & Angular Cut-paths */
@@ -110,22 +121,60 @@ body.overlay-body {
 }
 
 .p3r-cut-tr {
-  clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 0 100%);
+  clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 0 100%);
 }
 
 .p3r-cut-bl {
-  clip-path: polygon(0 0, 100% 0, 100% 100%, 14px 100%, 0 calc(100% - 14px));
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 12px 100%, 0 calc(100% - 12px));
 }
 
 .p3r-cut-diag-r {
-  clip-path: polygon(0 0, 100% 0, calc(100% - 20px) 100%, 0 100%);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 22px) 100%, 0 100%);
 }
 
 .p3r-cut-diag-l {
-  clip-path: polygon(20px 0, 100% 0, 100% 100%, 0 100%);
+  clip-path: polygon(22px 0, 100% 0, 100% 100%, 0 100%);
 }
 
-/* Skew Utilities (Compensated) */
+.p3r-ribbon {
+  clip-path: polygon(0 0, 100% 0, calc(100% - 14px) 100%, 0 100%);
+}
+
+/* Persona 3 Reload Navigation Menu Items */
+.p3r-menu-btn {
+  position: relative;
+  transform: skewX(-10deg);
+  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1), background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.p3r-menu-btn:hover {
+  transform: skewX(-10deg) translateX(6px);
+}
+
+.p3r-menu-btn-active {
+  background: linear-gradient(90deg, #FFFFFF 0%, #C6F8FF 58%, #1CE8FF 100%);
+  color: #020A1B;
+  box-shadow: 6px 5px 0px 0px #0B5CFF;
+  border-left: 5px solid #0B5CFF;
+  transform: skewX(-10deg) translateX(6px);
+}
+
+.p3r-menu-unskew {
+  transform: skewX(10deg);
+}
+
+/* P3R Card Surface */
+.p3r-card {
+  background: linear-gradient(160deg, #071736 0%, #040E24 100%);
+  border: 2px solid #184282;
+}
+
+.p3r-card-active {
+  background: linear-gradient(160deg, #09204A 0%, #05112B 100%);
+  border: 2px solid #1CE8FF;
+}
+
+/* Skew Utilities */
 .p3r-skew {
   transform: skewX(-8deg);
 }
@@ -133,7 +182,7 @@ body.overlay-body {
   transform: skewX(8deg);
 }
 
-/* P3R Display Font Class */
+/* P3R Display Font Classes */
 .font-p3r {
   font-family: 'P3R-Display', 'Montserrat', sans-serif;
   letter-spacing: 0.05em;
@@ -144,11 +193,11 @@ body.overlay-body {
   letter-spacing: 0.03em;
 }
 
-/* Animations (Transform & Opacity only) */
+/* GPU-only Animations (Transform & Opacity only) */
 @keyframes p3r-slide-in {
   from {
     opacity: 0;
-    transform: translateX(-16px) skewX(-8deg);
+    transform: translateX(-14px) skewX(-8deg);
   }
   to {
     opacity: 1;
@@ -167,12 +216,33 @@ body.overlay-body {
   }
 }
 
+@keyframes p3r-float-slow {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
 .animate-p3r-slide {
-  animation: p3r-slide-in 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: p3r-slide-in 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .animate-p3r-wipe {
-  animation: p3r-wipe-in 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: p3r-wipe-in 0.18s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-p3r-float {
+  animation: p3r-float-slow 7s ease-in-out infinite;
+}
+
+/* Modo Ultra-Ligero: elimina transiciones y animaciones decorativas */
+.p3r-eco-mode *,
+.p3r-eco-mode *::before,
+.p3r-eco-mode *::after {
+  animation: none !important;
+  transition-duration: 0.01ms !important;
 }
 
 @media (prefers-reduced-motion: reduce) {

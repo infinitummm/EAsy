@@ -1,10 +1,8 @@
 /**
  * src/renderer/services/puenteNativo.ts
- * Adaptador unificado para Tauri v2 que expone la misma interfaz window.api / window.electronAPI
- * que utilizaba Electron, redirigiendo todas las llamadas a `@tauri-apps/api/core` (`invoke`)
- * y `@tauri-apps/api/event` (`listen`, `emit`).
- *
- * Mantiene compatibilidad total con los canales IPC de `src/shared/events.ts`.
+ * Adaptador unificado para Tauri v2 que expone la interfaz `window.api` / `window.electronAPI`,
+ * con caché persistente para OP.GG, resolución dinámica de parche Data Dragon,
+ * y soporte de fallback limpio en desarrollo web.
  */
 
 import { invoke } from '@tauri-apps/api/core';
@@ -21,17 +19,79 @@ import type {
   TipoModo,
   OverlayState,
   DatosModoCampeon,
+  GeminiMatchupRecommendation,
 } from '../../shared/types';
+import { DEFAULT_APP_SETTINGS } from '../../shared/constants';
+import { formatDisplayPatch } from '../../shared/patchUtils';
 import { OpGgClient } from '../../main/opgg/OpGgClient';
-import { getChampionName } from '../../shared/champions';
+import { getChampionName, getChampionById, ALL_CHAMPIONS, registrarCampeones } from '../../shared/champions';
 import { getAccurateFallbackRecommendation } from '../../shared/buildDatabase';
 
-// Determina si estamos corriendo en el entorno nativo de Tauri v2
 export const esEntornoTauri = (): boolean => {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 };
 
-// Puente HTTP que redirige llamadas a Tauri cuando corre en el cliente nativo para evitar restricciones CORS
+let cachedLivePatch = '16.23.1';
+let cachedDisplayPatch = '26.23';
+let lastPatchFetchMs = 0;
+
+// Caché híbrida en memoria + respaldo en SQLite/localStorage para OpGgClient
+const opggMemoryCache = new Map<string, { expiresAt: number; rec: GeminiMatchupRecommendation }>();
+const OPGG_TTL_MS = 24 * 60 * 60 * 1000;
+
+const puenteDbService: any = {
+  getMatchupCache(key: string): GeminiMatchupRecommendation | null {
+    const inMem = opggMemoryCache.get(key);
+    if (inMem && inMem.expiresAt > Date.now()) {
+      return inMem.rec;
+    }
+    if (!esEntornoTauri() && typeof localStorage !== 'undefined') {
+      try {
+        const raw = localStorage.getItem(`easy_opgg_${key}`);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed?.expiresAt > Date.now() && parsed?.rec) {
+            opggMemoryCache.set(key, parsed);
+            return parsed.rec;
+          }
+        }
+      } catch {
+        // Ignorar errores de storage
+      }
+    }
+    return null;
+  },
+  setMatchupCache(key: string, rec: GeminiMatchupRecommendation, ttlSeconds = 86400): void {
+    const entry = { expiresAt: Date.now() + ttlSeconds * 1000, rec };
+    opggMemoryCache.set(key, entry);
+    if (esEntornoTauri()) {
+      invoke('opgg_cache_set', { payload: { key, data: entry } }).catch(() => {});
+    } else if (typeof localStorage !== 'undefined') {
+      try {
+        localStorage.setItem(`easy_opgg_${key}`, JSON.stringify(entry));
+      } catch {
+        // Ignorar cuota excedida
+      }
+    }
+  },
+  recordApiCall(): void {},
+  getApiCallCount(): number {
+    return 0;
+  },
+};
+
+async function prewarmSqliteOpGgKey(key: string): Promise<void> {
+  if (!esEntornoTauri() || opggMemoryCache.has(key)) return;
+  try {
+    const cached: any = await invoke('opgg_cache_get', { payload: key });
+    if (cached && cached.expiresAt > Date.now() && cached.rec) {
+      opggMemoryCache.set(key, cached);
+    }
+  } catch {
+    // Ignorar
+  }
+}
+
 const fetchViaTauri = async (url: string | URL | Request, init?: RequestInit): Promise<Response> => {
   if (esEntornoTauri()) {
     try {
@@ -52,11 +112,42 @@ const fetchViaTauri = async (url: string | URL | Request, init?: RequestInit): P
   return fetch(url, init);
 };
 
-const opggClientInstancia = new OpGgClient({ fetchImpl: fetchViaTauri as any });
+const opggClientInstancia = new OpGgClient({
+  fetchImpl: fetchViaTauri as any,
+  dbService: puenteDbService,
+});
 
-/**
- * Crea el objeto de API que se inyecta en `window.api` y `window.electronAPI`.
- */
+async function resolveDynamicPatch(): Promise<{ patch: string; displayPatch: string }> {
+  if (Date.now() - lastPatchFetchMs < 6 * 60 * 60 * 1000 && lastPatchFetchMs > 0) {
+    return { patch: cachedLivePatch, displayPatch: cachedDisplayPatch };
+  }
+  try {
+    if (esEntornoTauri()) {
+      const p: string = await invoke('ddragon_get_patch');
+      if (p) {
+        cachedLivePatch = p;
+        cachedDisplayPatch = formatDisplayPatch(p);
+        lastPatchFetchMs = Date.now();
+        return { patch: cachedLivePatch, displayPatch: cachedDisplayPatch };
+      }
+    } else {
+      const res = await fetch('https://ddragon.leagueoflegends.com/api/versions.json');
+      if (res.ok) {
+        const versions: string[] = await res.json();
+        if (versions?.[0]) {
+          cachedLivePatch = versions[0];
+          cachedDisplayPatch = formatDisplayPatch(versions[0]);
+          lastPatchFetchMs = Date.now();
+          return { patch: cachedLivePatch, displayPatch: cachedDisplayPatch };
+        }
+      }
+    }
+  } catch {
+    // Mantener fallback actual 16.23.1 / 26.23
+  }
+  return { patch: cachedLivePatch, displayPatch: cachedDisplayPatch };
+}
+
 export function crearPuenteNativo() {
   const eventSubscriptions = new Map<string, Set<(...args: any[]) => void>>();
   const tauriUnlistenMap = new Map<string, Promise<UnlistenFn>>();
@@ -99,7 +190,6 @@ export function crearPuenteNativo() {
       return fallbackMock(channel, args);
     }
     try {
-      // Normalizar nombre de comando para Rust (reemplazando : y - por _)
       const cmd = channel.replace(/[:-]/g, '_');
       return await invoke(cmd, { payload: args[0], args });
     } catch (err: any) {
@@ -119,15 +209,33 @@ export function crearPuenteNativo() {
   };
 
   const api = {
-    // Genéricos compatibles con Electron
     on,
     invoke: genericInvoke,
     send,
 
-    // Configuración
+    getAppVersion: async (): Promise<string> => {
+      if (esEntornoTauri()) {
+        try {
+          return await invoke('app_get_version');
+        } catch {
+          return '2.0.0';
+        }
+      }
+      return '2.0.0';
+    },
+
     getSettings: (): Promise<AppSettings> => genericInvoke(IPC_CHANNELS.SETTINGS_GET),
-    saveSettings: (settings: Partial<AppSettings>): Promise<{ success: boolean }> =>
-      genericInvoke(IPC_CHANNELS.SETTINGS_SAVE, settings),
+    saveSettings: async (settings: Partial<AppSettings>): Promise<{ success: boolean }> => {
+      if (!esEntornoTauri() && typeof localStorage !== 'undefined') {
+        try {
+          const prev = JSON.parse(localStorage.getItem('easy_web_settings') || '{}');
+          localStorage.setItem('easy_web_settings', JSON.stringify({ ...prev, ...settings }));
+        } catch {
+          // Ignorar
+        }
+      }
+      return genericInvoke(IPC_CHANNELS.SETTINGS_SAVE, settings);
+    },
 
     // LCU
     getLcuState: (): Promise<LcuStateInfo> => genericInvoke(IPC_CHANNELS.LCU_GET_STATE),
@@ -141,8 +249,19 @@ export function crearPuenteNativo() {
       genericInvoke(IPC_CHANNELS.LCU_GET_PICKABLE_CHAMPIONS),
     getChampSelectSession: (): Promise<any> =>
       genericInvoke(IPC_CHANNELS.LCU_GET_CHAMP_SELECT_SESSION),
-    hoverChampion: (championId: number): Promise<{ success: boolean; error?: string }> =>
-      genericInvoke(IPC_CHANNELS.LCU_HOVER_CHAMPION, championId),
+    hoverChampion: (
+      championId: number,
+      actionType?: 'pick' | 'ban'
+    ): Promise<{ success: boolean; error?: string }> =>
+      genericInvoke(
+        IPC_CHANNELS.LCU_HOVER_CHAMPION,
+        actionType ? { championId, actionType } : championId
+      ),
+    banChampion: (
+      championId: number,
+      lock = false
+    ): Promise<{ success: boolean; error?: string }> =>
+      genericInvoke('lcu:ban-champion', { championId, lock }),
     applyRunes: (page: RunePage): Promise<{ success: boolean; error?: string }> =>
       genericInvoke(IPC_CHANNELS.LCU_APPLY_RUNES, page),
     applyBuild: (params: {
@@ -180,15 +299,26 @@ export function crearPuenteNativo() {
       elo?: string;
       askAi?: boolean;
     }) => {
+      const { displayPatch } = await resolveDynamicPatch();
+      const targetPatch = params.patch ? formatDisplayPatch(params.patch) : displayPatch;
+      const elo = params.elo || 'emerald_plus';
       try {
         const isGeneral = params.viewMode === 'general' || !params.opponentId || params.opponentId <= 0;
+        const key = isGeneral
+          ? opggClientInstancia.construirClaveGeneral(params.championId, params.role, elo, targetPatch)
+          : opggClientInstancia.construirClaveMatchup(params.championId, params.role, params.opponentId, targetPatch);
+
+        if (!params.forceRefresh) {
+          await prewarmSqliteOpGgKey(key);
+        }
+
         let opggData;
         if (isGeneral) {
           const baseAnalysis = await opggClientInstancia.getChampionAnalysis({
             championId: params.championId,
             role: params.role,
-            elo: params.elo || 'emerald_plus',
-            patch: params.patch || '26.20',
+            elo,
+            patch: targetPatch,
             forceRefresh: params.forceRefresh,
           });
           opggData = await opggClientInstancia.enrichGeneralWithMultiBuilds(baseAnalysis);
@@ -197,8 +327,8 @@ export function crearPuenteNativo() {
             championId: params.championId,
             opponentId: params.opponentId,
             role: params.role,
-            patch: params.patch || '26.20',
-            elo: params.elo || 'emerald_plus',
+            patch: targetPatch,
+            elo,
             forceRefresh: params.forceRefresh,
           });
         }
@@ -208,7 +338,7 @@ export function crearPuenteNativo() {
           opggData,
           champName,
           params.role,
-          params.patch || '26.20',
+          targetPatch,
           isGeneral
         );
         return rec;
@@ -218,11 +348,12 @@ export function crearPuenteNativo() {
           championId: params.championId,
           opponentId: params.opponentId,
           role: params.role,
-          patch: params.patch || '26.20',
+          patch: targetPatch,
         });
       }
     },
-    getDraftRecommendations: (params: {
+
+    getDraftRecommendations: async (params: {
       role: Role;
       patch: string;
       allies: number[];
@@ -230,13 +361,121 @@ export function crearPuenteNativo() {
       bans: number[];
       pickableChampionIds?: number[];
       forceRefresh?: boolean;
-    }) => genericInvoke(IPC_CHANNELS.AI_GET_DRAFT_RECOMMENDATIONS, params),
+    }) => {
+      try {
+        const meta = await opggClientInstancia.getLaneMetaChampions(Boolean(params.forceRefresh));
+        const lanePool = meta[params.role] || meta.MIDDLE || [];
+        const excluded = new Set([
+          ...(params.allies || []),
+          ...(params.enemies || []),
+          ...(params.bans || []),
+        ]);
+        const pickableSet =
+          params.pickableChampionIds && params.pickableChampionIds.length > 0
+            ? new Set(params.pickableChampionIds)
+            : null;
+
+        const candidates = lanePool
+          .filter(
+            (c) =>
+              !excluded.has(c.championId) &&
+              (!pickableSet || pickableSet.has(c.championId))
+          )
+          .sort((a, b) => {
+            if (a.tier !== b.tier) return a.tier - b.tier;
+            return b.winRate - a.winRate;
+          })
+          .slice(0, 3);
+
+        const picks = candidates.map((c) => {
+          const wrPct = c.winRate <= 1 ? (c.winRate * 100).toFixed(1) : c.winRate.toFixed(1);
+          return {
+            championId: c.championId,
+            championName: c.championName,
+            role: params.role,
+            fitReason: `Tier ${c.tier} en OP.GG con ${wrPct}% de victoria en ${c.play.toLocaleString()} partidas.`,
+            localWinrate: Number(wrPct),
+            localMatches: c.play,
+          };
+        });
+
+        const recommendedBans = [...lanePool]
+          .filter((c) => !excluded.has(c.championId))
+          .sort((a, b) => b.banScore - a.banScore)
+          .slice(0, 3)
+          .map((c) => ({
+            championId: c.championId,
+            championName: c.championName,
+            reason: `Alta prioridad de bloqueo en el parche (${(c.banRate * 100).toFixed(1)}% ban rate).`,
+          }));
+
+        return {
+          assignedRole: params.role,
+          picks,
+          recommendedBans,
+          allyCompAnalysis: {
+            damageProfile: 'BALANCED',
+            hasFrontline: true,
+            hasEngage: true,
+            hasHardCc: true,
+            summary: 'Sugerencias calculadas en tiempo real desde OP.GG Meta Tier List.',
+          },
+          source: 'ai',
+          modelUsed: 'opgg-live-meta',
+          generatedAt: Date.now(),
+          debugInfo: {
+            lcuStatus: 'Sincronizado con OP.GG MCP',
+          },
+        };
+      } catch (err: any) {
+        return {
+          assignedRole: params.role,
+          picks: [],
+          source: 'fallback',
+          fallbackReason: err?.message || 'Sin conexión a OP.GG MCP',
+          generatedAt: Date.now(),
+        };
+      }
+    },
 
     // Data Dragon
-    getChampionCatalog: () => genericInvoke(IPC_CHANNELS.DDRAGON_GET_CATALOG),
-    getPatchVersion: (): Promise<string> => genericInvoke(IPC_CHANNELS.DDRAGON_GET_PATCH),
-    refreshDataDragon: (): Promise<{ patch: string; championsCount: number; champions?: any[] }> =>
-      genericInvoke(IPC_CHANNELS.DDRAGON_REFRESH_DATA),
+    getChampionCatalog: async () => {
+      if (esEntornoTauri()) {
+        const res = await genericInvoke(IPC_CHANNELS.DDRAGON_GET_CATALOG);
+        if (res?.champions?.length) {
+          registrarCampeones(res.champions);
+        }
+        return res;
+      }
+      const { patch, displayPatch } = await resolveDynamicPatch();
+      return {
+        patch,
+        displayPatch,
+        champions: ALL_CHAMPIONS,
+        count: ALL_CHAMPIONS.length,
+      };
+    },
+    getPatchVersion: async (): Promise<string> => {
+      const { patch } = await resolveDynamicPatch();
+      return patch;
+    },
+    refreshDataDragon: async (): Promise<{ patch: string; championsCount: number; champions?: any[] }> => {
+      if (esEntornoTauri()) {
+        const res = await genericInvoke(IPC_CHANNELS.DDRAGON_REFRESH_DATA);
+        if (res?.champions?.length) {
+          registrarCampeones(res.champions);
+        }
+        if (res?.patch) {
+          cachedLivePatch = res.patch;
+          cachedDisplayPatch = formatDisplayPatch(res.patch);
+          lastPatchFetchMs = Date.now();
+        }
+        return res;
+      }
+      lastPatchFetchMs = 0;
+      const { patch } = await resolveDynamicPatch();
+      return { patch, championsCount: ALL_CHAMPIONS.length, champions: ALL_CHAMPIONS };
+    },
     getPatchDiff: (patch?: string) => genericInvoke(IPC_CHANNELS.PATCH_DIFF_GET, patch),
     getGroundingQuota: () => genericInvoke(IPC_CHANNELS.AI_GET_GROUNDING_QUOTA),
     getLaneMetaChampions: async (forceRefresh = false) => {
@@ -262,12 +501,23 @@ export function crearPuenteNativo() {
           });
         }
         return await opggClientInstancia.getLaneMatchupGuide(params as any);
-      } catch (err) {
+      } catch {
         return genericInvoke(IPC_CHANNELS.OPGG_GET_MATCHUP, params);
       }
     },
     cleanAppAssets: () => genericInvoke(IPC_CHANNELS.LCU_CLEAN_APP_ASSETS),
-    getClientVersion: () => genericInvoke(IPC_CHANNELS.LCU_GET_CLIENT_VERSION),
+    getClientVersion: async () => {
+      if (esEntornoTauri()) {
+        return genericInvoke(IPC_CHANNELS.LCU_GET_CLIENT_VERSION);
+      }
+      const { patch, displayPatch } = await resolveDynamicPatch();
+      return {
+        clientVersion: patch,
+        ddragonVersion: patch,
+        matches: true,
+        displayPatch,
+      };
+    },
     syncLocalAccount: () => genericInvoke(IPC_CHANNELS.LCU_SYNC_LOCAL_ACCOUNT),
     exportDiagnostic: () => genericInvoke(IPC_CHANNELS.SETTINGS_EXPORT_DIAGNOSTIC),
 
@@ -305,6 +555,7 @@ export function crearPuenteNativo() {
  * Mock seguro para ejecuciones en desarrollo web puro o vitest sin Tauri activo.
  */
 function fallbackMock(channel: string, args: any[]): any {
+  void args;
   if (channel === IPC_CHANNELS.OVERLAY_GET_STATE) {
     return Promise.resolve({
       visible: false,
@@ -317,17 +568,129 @@ function fallbackMock(channel: string, args: any[]): any {
     });
   }
   if (channel === IPC_CHANNELS.SETTINGS_GET) {
+    let saved: any = {};
+    if (typeof localStorage !== 'undefined') {
+      try {
+        saved = JSON.parse(localStorage.getItem('easy_web_settings') || '{}');
+      } catch {
+        saved = {};
+      }
+    }
     return Promise.resolve({
-      leaguePath: '',
-      autoAccept: { enabled: true, delaySeconds: 2 },
-      aiProvider: 'gemini',
+      ...DEFAULT_APP_SETTINGS,
+      onboardingCompleted: true,
+      ...saved,
     });
   }
   if (channel === IPC_CHANNELS.LCU_GET_STATE) {
     return Promise.resolve({
+      state: 'disconnected',
       connected: false,
+      gameflow: 'None',
       phase: 'None',
+      isPermissionError: false,
     });
+  }
+  if (channel === IPC_CHANNELS.LCU_GET_GAME_MODE) {
+    return Promise.resolve(null);
+  }
+  if (channel === IPC_CHANNELS.LCU_GET_AUTO_ACCEPT_STATUS) {
+    return Promise.resolve({
+      enabled: true,
+      delaySeconds: 2,
+      humanVariance: true,
+      lastAction: 'En espera de partida (Vista previa web)',
+      lastActionTimestamp: Date.now(),
+    });
+  }
+  if (channel === IPC_CHANNELS.MODES_CHECK_BORDERLESS) {
+    return Promise.resolve({
+      isBorderless: true,
+      windowMode: 1,
+      configPath: 'Config/game.cfg (Preview)',
+    });
+  }
+  if (channel === IPC_CHANNELS.AI_GET_GROUNDING_QUOTA) {
+    return Promise.resolve({
+      groundingAvailable: true,
+      quotaNote: 'OP.GG MCP activo sin consumo de cuota IA',
+      groundingUsedToday: 0,
+      standardRequestsToday: 0,
+      standardDailyLimit: 1500,
+    });
+  }
+  if (channel === IPC_CHANNELS.RIOT_GET_PROFILE) {
+    return Promise.resolve({
+      account: {
+        puuid: 'preview-puuid',
+        gameName: 'Invocador',
+        tagLine: 'LAN',
+        platform: 'la1',
+        regional: 'americas',
+        profileIconId: 588,
+        summonerLevel: 184,
+        tier: 'EMERALD',
+        rank: 'II',
+        leaguePoints: 68,
+        updatedAt: Date.now(),
+      },
+      matches: [
+        {
+          matchId: 'LA1_1001',
+          puuid: 'preview-puuid',
+          gameCreation: Date.now() - 3600000,
+          gameDuration: 1840,
+          gameVersion: cachedLivePatch,
+          queueId: 420,
+          championId: 103,
+          championName: 'Ahri',
+          role: 'MIDDLE',
+          win: true,
+          kills: 9,
+          deaths: 2,
+          assists: 7,
+          kda: 8.0,
+          cs: 224,
+          csPerMinute: 7.3,
+          goldEarned: 14500,
+          damageDealt: 26800,
+          items: [3118, 4645, 3157, 3089, 3020],
+          primaryStyleId: 8100,
+          subStyleId: 8300,
+          selectedPerks: [8112, 8139, 8140, 8106, 8304, 8345, 5008, 5008, 5011],
+        },
+        {
+          matchId: 'LA1_1002',
+          puuid: 'preview-puuid',
+          gameCreation: Date.now() - 7200000,
+          gameDuration: 1650,
+          gameVersion: cachedLivePatch,
+          queueId: 420,
+          championId: 24,
+          championName: 'Jax',
+          role: 'TOP',
+          win: false,
+          kills: 4,
+          deaths: 5,
+          assists: 3,
+          kda: 1.4,
+          cs: 182,
+          csPerMinute: 6.6,
+          goldEarned: 10400,
+          damageDealt: 15200,
+          items: [3078, 6610, 3053, 3047],
+          primaryStyleId: 8000,
+          subStyleId: 8400,
+          selectedPerks: [8010, 9111, 9104, 8299, 8446, 8451, 5005, 5008, 5011],
+        },
+      ],
+    });
+  }
+  if (channel === IPC_CHANNELS.LCU_GET_PICKABLE_CHAMPIONS) {
+    return Promise.resolve([]);
+  }
+  if (channel === IPC_CHANNELS.LCU_GET_CHAMP_SELECT_SESSION) {
+    return Promise.resolve(null);
   }
   return Promise.resolve({ success: true });
 }

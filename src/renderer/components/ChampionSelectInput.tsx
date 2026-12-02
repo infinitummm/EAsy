@@ -14,7 +14,7 @@ export const ChampionSelectInput: React.FC<ChampionSelectInputProps> = ({
   label,
   value,
   onChange,
-  patchVersion = '14.20.1',
+  patchVersion = '16.23.1',
   disabled = false
 }) => {
   const [isOpen, setIsOpen] = useState(false);

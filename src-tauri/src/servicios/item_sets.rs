@@ -321,9 +321,17 @@ pub fn construir_item_set(champion_id: i64, build: &Value, titulo_opt: Option<&s
 
     let mut raw_core = extraer_item_ids(build.get("coreItems").or_else(|| build.get("buildOrder")));
     raw_core.retain(|id| !boots_ids_ref.contains(id));
-    // Complementar con completedItems si hay más de 3
+    // Complementar con completedItems y 4°/5°/6° objeto (hasta 6 objetos principales en la tienda)
     let raw_completed = extraer_item_ids(build.get("completedItems"));
-    for id in &raw_completed {
+    let raw_fourth = extraer_item_ids(build.get("fourthItems"));
+    let raw_fifth = extraer_item_ids(build.get("fifthItems"));
+    let raw_sixth = extraer_item_ids(build.get("sixthItems"));
+    for id in raw_completed
+        .iter()
+        .chain(raw_fourth.iter().take(1))
+        .chain(raw_fifth.iter().take(1))
+        .chain(raw_sixth.iter().take(1))
+    {
         if !boots_ids_ref.contains(id) && !raw_core.contains(id) && raw_core.len() < 6 {
             raw_core.push(*id);
         }
@@ -337,6 +345,11 @@ pub fn construir_item_set(champion_id: i64, build: &Value, titulo_opt: Option<&s
         .collect();
 
     let mut raw_situacional = extraer_item_ids(build.get("situationalItems"));
+    for id in raw_fourth.iter().chain(raw_fifth.iter()).chain(raw_sixth.iter()) {
+        if !boots_ids_ref.contains(id) && !raw_situacional.contains(id) {
+            raw_situacional.push(*id);
+        }
+    }
     if raw_situacional.is_empty() {
         raw_situacional = vec![3026, 3075, 3139];
     }

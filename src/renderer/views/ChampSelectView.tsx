@@ -201,7 +201,10 @@ export const ChampSelectView: React.FC<ChampSelectViewProps> = ({
     setImportStatus('importing');
     setImportMsg('Importando runas y build a League of Legends...');
     try {
-      const targetOpponentId = (activeOpponentId && activeOpponentId > 0) ? activeOpponentId : 0;
+      const targetOpponentId =
+        activeOpponentId && activeOpponentId > 0 && activeOpponentId !== champToApply
+          ? activeOpponentId
+          : 0;
       let rec: any = null;
       if (window.api?.getMatchupAdvice) {
         try {
@@ -242,7 +245,8 @@ export const ChampSelectView: React.FC<ChampSelectViewProps> = ({
         current: true,
       };
 
-      const buildData = rec.buildRecommendation || {
+      const topVariant = rec?.opggData?.buildVariants?.[0];
+      const baseBuild = rec.buildRecommendation || {
         startingItems: [1055, 2003],
         coreItems: [3031, 3046, 3036],
         situationalItems: [
@@ -250,6 +254,15 @@ export const ChampSelectView: React.FC<ChampSelectViewProps> = ({
           { itemId: 3139, condition: 'Limpieza' },
         ],
         boots: 3006,
+      };
+
+      const buildData = {
+        ...baseBuild,
+        completedItems:
+          (baseBuild.completedItems && baseBuild.completedItems.length > 0)
+            ? baseBuild.completedItems
+            : topVariant?.completedItems,
+        buildOrder: topVariant?.buildOrder || baseBuild.coreItems,
       };
 
       const [runeRes, buildRes] = await Promise.all([
@@ -260,7 +273,7 @@ export const ChampSelectView: React.FC<ChampSelectViewProps> = ({
               championKey: getChampionById(champToApply)?.key || getChampionName(champToApply),
               opponentId: targetOpponentId,
               role: localRole,
-              title: `EAsy // ${getChampionName(champToApply)} (${localRole})`,
+              title: baseBuild.itemSetTitle || `EAsy // ${getChampionName(champToApply)} (${localRole})`,
               build: buildData,
             })
           : Promise.resolve({ success: false, error: 'No disponible' }),
@@ -268,7 +281,7 @@ export const ChampSelectView: React.FC<ChampSelectViewProps> = ({
 
       if (runeRes?.success || buildRes?.success) {
         setImportStatus('success');
-        setImportMsg('Runas oficiales y conjunto de objetos importados a League of Legends');
+        setImportMsg('Runas oficiales y build completa importadas a League of Legends');
       } else {
         setImportStatus('error');
         const errDesc = (runeRes as any)?.error || (buildRes as any)?.error || 'No se pudo comunicar con el cliente';
@@ -282,13 +295,20 @@ export const ChampSelectView: React.FC<ChampSelectViewProps> = ({
     }
   };
 
-  const autoImportedChampRef = useRef<number | null>(null);
+  const autoImportedKeyRef = useRef<string | null>(null);
   useEffect(() => {
-    if (myChampionId > 0 && autoImportedChampRef.current !== myChampionId) {
-      autoImportedChampRef.current = myChampionId;
+    if (myChampionId <= 0) {
+      autoImportedKeyRef.current = null;
+      return;
+    }
+    const revealedDirectOpp =
+      revealedEnemies.find((e) => e.role === localRole && e.championId !== myChampionId)?.championId || 0;
+    const importKey = `${myChampionId}:${localRole}:${revealedDirectOpp}`;
+    if (autoImportedKeyRef.current !== importKey) {
+      autoImportedKeyRef.current = importKey;
       handleApplyCurrentBuildAndRunes(myChampionId);
     }
-  }, [myChampionId, activeOpponentId]);
+  }, [myChampionId, localRole, activeOpponentId, revealedEnemies]);
 
   // Verificar si los 10 campeones están bloqueados
   const all10Locked = Boolean(

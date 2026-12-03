@@ -110,12 +110,14 @@ export class ItemSetManager {
       ? itemsCoreFiltered
       : (params.build.coreItems || [3078, 3053, 3156]).map((id: number) => ({ id: String(id), count: 1 }));
 
-    // Opciones finales: 4° a 6° objeto (si están presentes)
-    const finalItemsIds: number[] = [
-      ...(params.build.fourthItems || []),
-      ...(params.build.fifthItems || []),
-      ...(params.build.sixthItems || []),
-    ];
+    // Opciones finales: 4° a 6° objeto deduplicados (si están presentes)
+    const finalItemsIds: number[] = Array.from(
+      new Set([
+        ...(params.build.fourthItems || []),
+        ...(params.build.fifthItems || []),
+        ...(params.build.sixthItems || []),
+      ].filter((id) => typeof id === 'number' && id > 0))
+    );
     const itemsFinales = finalItemsIds.map((id) => ({
       id: String(id),
       count: 1,

@@ -117,6 +117,23 @@ pub fn limpiar_texto_ocr(texto: &str) -> String {
     limpio.trim().to_string()
 }
 
+/// Normaliza tildes y diacríticos para que errores menores de acentuación OCR no penalicen el emparejamiento
+fn normalizar_sin_tildes(texto: &str) -> String {
+    texto
+        .to_lowercase()
+        .chars()
+        .map(|c| match c {
+            'á' | 'à' | 'ä' | 'â' => 'a',
+            'é' | 'è' | 'ë' | 'ê' => 'e',
+            'í' | 'ì' | 'ï' | 'î' => 'i',
+            'ó' | 'ò' | 'ö' | 'ô' => 'o',
+            'ú' | 'ù' | 'ü' | 'û' => 'u',
+            'ñ' => 'n',
+            _ => c,
+        })
+        .collect()
+}
+
 /// Empareja un texto crudo de OCR contra el catálogo de aumentos usando matching de líneas y Damerau-Levenshtein
 pub fn emparejar_aumento_en_catalogo(
     texto_crudo: &str,
@@ -129,7 +146,7 @@ pub fn emparejar_aumento_en_catalogo(
 
     let lineas: Vec<String> = texto_crudo
         .lines()
-        .map(|l| limpiar_texto_ocr(l).to_lowercase())
+        .map(|l| normalizar_sin_tildes(&limpiar_texto_ocr(l)))
         .filter(|l| l.len() >= 4 && l.chars().filter(|c| c.is_alphabetic()).count() >= 4)
         .collect();
 
@@ -137,14 +154,14 @@ pub fn emparejar_aumento_en_catalogo(
         return (None, 0.0);
     }
 
-    let texto_completo = limpiar_texto_ocr(texto_crudo).to_lowercase();
+    let texto_completo = normalizar_sin_tildes(&limpiar_texto_ocr(texto_crudo));
 
     let mut mejor_aumento: Option<AumentoCatalogo> = None;
     let mut mejor_score = 0.0f64;
 
     for item in catalogo {
-        let name_en = item.name.trim().to_lowercase();
-        let name_es = item.name_es.as_deref().unwrap_or("").trim().to_lowercase();
+        let name_en = normalizar_sin_tildes(item.name.trim());
+        let name_es = normalizar_sin_tildes(item.name_es.as_deref().unwrap_or("").trim());
 
         // Ignorar entradas vacías o placeholders internos de Riot
         if name_en.len() < 3 || name_es.contains("blankname") || name_es.contains("_generic_") {
@@ -251,10 +268,26 @@ pub fn guardar_debug_ocr(
 
 /// Ejecuta OCR sobre una imagen binarizada utilizando Windows.Media.Ocr en Windows 10/11
 #[cfg(target_os = "windows")]
-pub fn reconocer_texto_windows_ocr(img: &RgbaImage) -> Result<String, String> {
+fn reconocer_con_idioma_opcional(img: &RgbaImage, idioma_bcp47: Option<&str>) -> Result<String, String> {
+    use windows::core::HSTRING;
+    use windows::Globalization::Language;
     use windows::Graphics::Imaging::{BitmapPixelFormat, SoftwareBitmap};
     use windows::Media::Ocr::OcrEngine;
     use windows::Storage::Streams::DataWriter;
+
+    let engine = if let Some(tag) = idioma_bcp47 {
+        let h_tag = HSTRING::from(tag);
+        let lang = Language::CreateLanguage(&h_tag)
+            .map_err(|e| format!("Idioma {} inválido: {}", tag, e))?;
+        if !OcrEngine::IsLanguageSupported(&lang).unwrap_or(false) {
+            return Err(format!("Idioma OCR {} no instalado", tag));
+        }
+        OcrEngine::TryCreateFromLanguage(&lang)
+            .map_err(|e| format!("Error OcrEngine {}: {}", tag, e))?
+    } else {
+        OcrEngine::TryCreateFromUserProfileLanguages()
+            .map_err(|e| format!("Error OcrEngine perfil: {}", e))?
+    };
 
     let ancho = img.width();
     let alto = img.height();
@@ -283,9 +316,6 @@ pub fn reconocer_texto_windows_ocr(img: &RgbaImage) -> Result<String, String> {
     )
     .map_err(|e| format!("Error SoftwareBitmap: {}", e))?;
 
-    let engine = OcrEngine::TryCreateFromUserProfileLanguages()
-        .map_err(|e| format!("Error OcrEngine: {}", e))?;
-
     let op = engine
         .RecognizeAsync(&software_bitmap)
         .map_err(|e| e.to_string())?;
@@ -293,6 +323,23 @@ pub fn reconocer_texto_windows_ocr(img: &RgbaImage) -> Result<String, String> {
     let texto = resultado.Text().map_err(|e| e.to_string())?.to_string();
 
     Ok(texto)
+}
+
+#[cfg(target_os = "windows")]
+pub fn reconocer_texto_windows_ocr(img: &RgbaImage) -> Result<String, String> {
+    if let Ok(txt) = reconocer_con_idioma_opcional(img, None) {
+        if !txt.trim().is_empty() {
+            return Ok(txt);
+        }
+    }
+    for tag in ["es-MX", "es-ES", "en-US"] {
+        if let Ok(txt) = reconocer_con_idioma_opcional(img, Some(tag)) {
+            if !txt.trim().is_empty() {
+                return Ok(txt);
+            }
+        }
+    }
+    reconocer_con_idioma_opcional(img, None)
 }
 
 #[cfg(not(target_os = "windows"))]
@@ -385,7 +432,7 @@ pub fn escanear_carta_individual_en_pantalla(
 
     let augment_info = mejor_match.map(|c| {
         let tier_por_rareza = match c.rarity.as_deref().unwrap_or("silver") {
-            "prismatic" => "S".to_string(),
+            "prismatic" => "A".to_string(),
             "gold" => "B".to_string(),
             _ => "C".to_string(),
         };
@@ -442,7 +489,8 @@ pub fn recalcular_mejor_carta(cartas: &[ResultadoCartaOcr; 3]) -> Option<u8> {
 
     fn calcular_peso_tier(tier: Option<&str>, win_rate: Option<f64>) -> f64 {
         let base_tier = match tier {
-            Some("S+") | Some("S") => 90.0,
+            Some("S+") => 95.0,
+            Some("S") => 90.0,
             Some("A") => 75.0,
             Some("B") => 60.0,
             Some("C") => 45.0,
@@ -451,9 +499,11 @@ pub fn recalcular_mejor_carta(cartas: &[ResultadoCartaOcr; 3]) -> Option<u8> {
             _ => 50.0,
         };
         if let Some(wr) = win_rate {
-            base_tier * 0.4 + wr * 0.6
+            // Priorizar aumentos con estadísticas reales de OP.GG para este campeón sobre estimaciones sin muestra
+            let bonus_opgg = if base_tier >= 60.0 { 22.0 } else { 8.0 };
+            base_tier * 0.55 + wr * 0.65 + bonus_opgg
         } else {
-            base_tier
+            base_tier * 0.85
         }
     }
 

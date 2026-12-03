@@ -44,6 +44,8 @@ pub struct GestorOverlay {
     app_handle: AppHandle,
     estado: Arc<Mutex<OverlayState>>,
     reanalyze_requested: Arc<AtomicBool>,
+    apertura_manual: Arc<AtomicBool>,
+    ultima_geometria: Arc<Mutex<Option<(i32, i32, u32, u32)>>>,
 }
 
 impl GestorOverlay {
@@ -52,6 +54,48 @@ impl GestorOverlay {
             app_handle,
             estado: Arc::new(Mutex::new(OverlayState::default())),
             reanalyze_requested: Arc::new(AtomicBool::new(false)),
+            apertura_manual: Arc::new(AtomicBool::new(false)),
+            ultima_geometria: Arc::new(Mutex::new(None)),
+        }
+    }
+
+    pub fn es_apertura_manual(&self) -> bool {
+        self.apertura_manual.load(Ordering::SeqCst)
+    }
+
+    /// Alinea la ventana overlay exactamente sobre el área de cliente de League of Legends
+    /// (funciona tanto en Modo Sin Bordes como en Modo Ventana / multimonitor).
+    pub fn sincronizar_sobre_rect(&self, x: i32, y: i32, width: u32, height: u32) {
+        if width < 320 || height < 200 {
+            return;
+        }
+        {
+            let mut prev = self.ultima_geometria.lock().unwrap();
+            if *prev == Some((x, y, width, height)) {
+                return;
+            }
+            *prev = Some((x, y, width, height));
+        }
+
+        #[cfg(windows)]
+        if let Some(w) = self.app_handle.get_webview_window("overlay") {
+            if let Ok(hwnd) = w.hwnd() {
+                unsafe {
+                    use windows::Win32::Foundation::HWND;
+                    use windows::Win32::UI::WindowsAndMessaging::{
+                        SetWindowPos, HWND_TOPMOST, SWP_NOACTIVATE,
+                    };
+                    let _ = SetWindowPos(
+                        HWND(hwnd.0 as _),
+                        HWND_TOPMOST,
+                        x,
+                        y,
+                        width as i32,
+                        height as i32,
+                        SWP_NOACTIVATE,
+                    );
+                }
+            }
         }
     }
 
@@ -114,12 +158,14 @@ impl GestorOverlay {
         let _ = self.app_handle.emit("overlay:state-update", clon);
     }
 
-    pub fn show(&self) {
+    fn mostrar_interno(&self, es_manual: bool) {
+        self.apertura_manual.store(es_manual, Ordering::SeqCst);
         {
             let mut st = self.estado.lock().unwrap();
             st.visible = true;
         }
 
+        let geom = *self.ultima_geometria.lock().unwrap();
         if let Some(w) = self.app_handle.get_webview_window("overlay") {
             let _ = w.set_ignore_cursor_events(true);
             let _ = w.set_always_on_top(true);
@@ -143,15 +189,27 @@ impl GestorOverlay {
                             | (WS_EX_NOACTIVATE.0 as isize)
                             | (WS_EX_LAYERED.0 as isize);
                         let _ = SetWindowLongPtrW(h, GWL_EXSTYLE, nuevo_ex_style);
-                        let _ = SetWindowPos(
-                            h,
-                            HWND_TOPMOST,
-                            0,
-                            0,
-                            0,
-                            0,
-                            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW,
-                        );
+                        if let Some((gx, gy, gw, gh)) = geom {
+                            let _ = SetWindowPos(
+                                h,
+                                HWND_TOPMOST,
+                                gx,
+                                gy,
+                                gw as i32,
+                                gh as i32,
+                                SWP_NOACTIVATE | SWP_SHOWWINDOW,
+                            );
+                        } else {
+                            let _ = SetWindowPos(
+                                h,
+                                HWND_TOPMOST,
+                                0,
+                                0,
+                                0,
+                                0,
+                                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW,
+                            );
+                        }
                     }
                 }
             }
@@ -162,7 +220,31 @@ impl GestorOverlay {
         let _ = self.app_handle.emit("overlay:state-update", st_clon);
     }
 
+    pub fn show(&self) {
+        self.mostrar_interno(true);
+    }
+
+    pub fn show_desde_ocr(&self) {
+        let manual = self.es_apertura_manual();
+        self.mostrar_interno(manual);
+    }
+
+    pub fn limpiar_cartas_manteniendo_hud(&self) {
+        let mut st = self.estado.lock().unwrap();
+        if st.cards.is_empty() && st.best_card_index.is_none() {
+            return;
+        }
+        st.cards.clear();
+        st.best_card_index = None;
+        st.is_analyzing = false;
+        let clon = st.clone();
+        drop(st);
+        let _ = self.app_handle.emit("overlay:state-changed", &clon);
+        let _ = self.app_handle.emit("overlay:state-update", clon);
+    }
+
     pub fn hide(&self) {
+        self.apertura_manual.store(false, Ordering::SeqCst);
         {
             let mut st = self.estado.lock().unwrap();
             st.visible = false;

@@ -160,8 +160,8 @@ impl ClientePartidaVivo {
             .unwrap_or("");
 
         let modo_normalizado = match modo_crudo.to_uppercase().as_str() {
-            "CHERRY" => Some("arena".to_string()),
-            "ARAM" => Some("aram_mayhem".to_string()),
+            "CHERRY" | "ARENA" => Some("arena".to_string()),
+            "KIWI" | "ARAM_MAYHEM" | "MAYHEM" | "ARAM" => Some("aram_mayhem".to_string()),
             _ => {
                 if modo_crudo.is_empty() {
                     None

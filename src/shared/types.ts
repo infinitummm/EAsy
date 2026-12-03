@@ -261,6 +261,7 @@ export interface GeminiMatchupRecommendation {
   buildRecommendation: {
     startingItems: number[];
     coreItems: number[];
+    completedItems?: number[];
     situationalItems: Array<{ itemId: number; condition: string }>;
     boots?: number;
     fourthItems?: number[];

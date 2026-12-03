@@ -311,5 +311,57 @@ describe('OpGgClient - Integración MCP oficial de OP.GG', () => {
 
       expect(mockFetch).toHaveBeenCalledTimes(1);
     });
+
+    it('redirige automáticamente a build general si llega un espejo (championId === opponentId) y deduplica 4°-6° ítem', async () => {
+      const client = new OpGgClient({ fetchImpl: mockFetch as any });
+      const res = await client.getLaneMatchupGuide({
+        championId: 64, // Lee Sin
+        opponentId: 64, // Espejo
+        role: 'JUNGLE',
+        patch: '26.23',
+      });
+
+      // Debe haber llamado a lol_get_champion_analysis en lugar de dejar el espejo vacío
+      expect(mockFetch).toHaveBeenCalled();
+      const firstBody = JSON.parse(String(mockFetch.mock.calls[0][1]?.body || '{}'));
+      expect(firstBody?.params?.name).toBe('lol_get_champion_analysis');
+
+      // Verificar deduplicación de situacionales/4°-6° objeto cuando el 4°, 5° y 6° coinciden en 3026
+      const rec = client.construirRecomendacionDeterminista(
+        {
+          ...res,
+          myChampionId: 64,
+          opponentChampionId: 0,
+          position: 'JUNGLE',
+          coreItems: [{ ids: [6692, 3071, 6333], names: ['Eclipse', 'Black Cleaver', "Death's Dance"], play: 5000, win: 2750, pickRate: 0.3 }],
+          boots: [{ ids: [3047], names: ['Plated Steelcaps'], play: 5000, win: 2700, pickRate: 0.5 }],
+          starterItems: [{ ids: [1101, 2003], names: ['Scorchclaw Pup', 'Health Potion'], play: 5000, win: 2700, pickRate: 0.8 }],
+          fourthItems: [
+            { ids: [3026], names: ['Guardian Angel'], play: 2000, win: 1120, pickRate: 0.3 },
+            { ids: [3156], names: ['Maw of Malmortius'], play: 1500, win: 830, pickRate: 0.2 },
+          ],
+          fifthItems: [
+            { ids: [3026], names: ['Guardian Angel'], play: 1800, win: 1000, pickRate: 0.3 },
+            { ids: [3053], names: ["Sterak's Gage"], play: 1200, win: 680, pickRate: 0.2 },
+          ],
+          sixthItems: [
+            { ids: [3026], names: ['Guardian Angel'], play: 1400, win: 780, pickRate: 0.3 },
+            { ids: [3142], names: ["Youmuu's Ghostblade"], play: 900, win: 520, pickRate: 0.15 },
+          ],
+        },
+        'Lee Sin',
+        'JUNGLE',
+        '26.23',
+        true
+      );
+
+      expect(rec.buildRecommendation.coreItems).toEqual([6692, 3071, 6333]);
+      expect(rec.buildRecommendation.completedItems).toHaveLength(6);
+      const sitIds = rec.buildRecommendation.situationalItems.map((s) => s.itemId);
+      expect(new Set(sitIds).size).toBe(sitIds.length);
+      expect(sitIds).toContain(3026);
+      expect(sitIds).toContain(3156);
+      expect(sitIds).toContain(3053);
+    });
   });
 });

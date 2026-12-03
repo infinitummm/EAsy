@@ -61,6 +61,41 @@ fn existe_ventana_juego_lol() -> bool {
     false
 }
 
+/// Obtiene las coordenadas físicas exactas del área de cliente (juego puro sin bordes ni barra de título)
+#[cfg(windows)]
+fn obtener_rect_cliente_lol() -> Option<(i32, i32, u32, u32)> {
+    use windows::core::w;
+    use windows::Win32::Foundation::{POINT, RECT};
+    use windows::Win32::Graphics::Gdi::ClientToScreen;
+    use windows::Win32::UI::WindowsAndMessaging::{FindWindowW, GetClientRect, IsIconic};
+    unsafe {
+        let hwnd = FindWindowW(None, w!("League of Legends (TM) Client")).ok()?;
+        if hwnd.0.is_null() || IsIconic(hwnd).as_bool() {
+            return None;
+        }
+        let mut rect = RECT::default();
+        GetClientRect(hwnd, &mut rect).ok()?;
+        let w = (rect.right - rect.left).max(0) as u32;
+        let h = (rect.bottom - rect.top).max(0) as u32;
+        if w < 320 || h < 200 {
+            return None;
+        }
+        let mut pt = POINT {
+            x: rect.left,
+            y: rect.top,
+        };
+        if !ClientToScreen(hwnd, &mut pt).as_bool() {
+            return None;
+        }
+        Some((pt.x, pt.y, w, h))
+    }
+}
+
+#[cfg(not(windows))]
+fn obtener_rect_cliente_lol() -> Option<(i32, i32, u32, u32)> {
+    None
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     #[cfg(target_os = "windows")]
@@ -216,7 +251,11 @@ pub fn run() {
                     }
 
                     // 2. Solo consultar Live Client Data (127.0.0.1:2999) si la ventana del juego está abierta
-                    let ventana_lol_activa = existe_ventana_juego_lol();
+                    let client_rect = obtener_rect_cliente_lol();
+                    let ventana_lol_activa = client_rect.is_some() || existe_ventana_juego_lol();
+                    if let Some((cx, cy, cw, ch)) = client_rect {
+                        gestor_o.sincronizar_sobre_rect(cx, cy, cw, ch);
+                    }
                     if ventana_lol_activa {
                         en_partida = true;
                         let snap = vivo_c.obtener_instantanea().await;
@@ -224,7 +263,12 @@ pub fn run() {
                             if let Some(j) = &snap.jugador {
                                 let champ_nombre = j.champion_name.as_deref().unwrap_or("Desconocido");
                                 let champ_id = crate::lcu::resolver_id_campeon_por_nombre(champ_nombre);
-                                let modo_final = snap.modo.as_deref().unwrap_or("aram_mayhem");
+                                let lcu_mode = lcu_c.obtener_modo_actual().await;
+                                let modo_final = snap
+                                    .modo
+                                    .as_deref()
+                                    .or(lcu_mode.as_deref())
+                                    .unwrap_or("aram_mayhem");
                                 gestor_o.set_campeon_y_modo(champ_id, champ_nombre, modo_final);
 
                                 if champ_id > 0 && matches!(modo_final, "arena" | "aram_mayhem") && ticks % 20 == 1 {
@@ -257,14 +301,47 @@ pub fn run() {
                     }
 
                     if debe_escanear_ocr {
-                        let capturado = tauri::async_runtime::spawn_blocking(|| {
-                            // Prioridad 1: Capturar directamente los píxeles de la ventana de LoL
+                        let capturado = tauri::async_runtime::spawn_blocking(move || {
+                            // Prioridad 1: Capturar región exacta del área de cliente de LoL desde el monitor GPU
+                            // (funciona limpio con DirectX 11, Borderless, Modo Ventana y multimonitor sin barra de título)
+                            if let Some((cx, cy, cw, ch)) = client_rect {
+                                if let Ok(mon) = xcap::Monitor::from_point(cx + (cw as i32 / 2), cy + (ch as i32 / 2)) {
+                                    let mon_x = mon.x().unwrap_or(0);
+                                    let mon_y = mon.y().unwrap_or(0);
+                                    let mon_w = mon.width().unwrap_or(cw).max(1);
+                                    let mon_h = mon.height().unwrap_or(ch).max(1);
+                                    let rel_x = (cx - mon_x).max(0) as u32;
+                                    let rel_y = (cy - mon_y).max(0) as u32;
+                                    let cap_w = cw.min(mon_w.saturating_sub(rel_x));
+                                    let cap_h = ch.min(mon_h.saturating_sub(rel_y));
+                                    if cap_w >= 640 && cap_h >= 360 {
+                                        if let Ok(img) = mon.capture_region(rel_x, rel_y, cap_w, cap_h) {
+                                            return Some(img);
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Prioridad 2: Capturar la ventana de LoL recortando la barra de título si hay client_rect
                             if let Ok(windows) = xcap::Window::all() {
                                 for w in windows {
                                     let no_minimizada = !w.is_minimized().unwrap_or(true);
                                     let coincide_titulo = w.title().map(|t| t.contains("League of Legends (TM) Client")).unwrap_or(false);
                                     if no_minimizada && coincide_titulo {
                                         if let Ok(img) = w.capture_image() {
+                                            if let Some((cx, cy, cw, ch)) = client_rect {
+                                                let wx = w.x().unwrap_or(cx);
+                                                let wy = w.y().unwrap_or(cy);
+                                                let off_x = (cx - wx).max(0) as u32;
+                                                let off_y = (cy - wy).max(0) as u32;
+                                                if off_x < img.width() && off_y < img.height() {
+                                                    let crop_w = cw.min(img.width().saturating_sub(off_x));
+                                                    let crop_h = ch.min(img.height().saturating_sub(off_y));
+                                                    if crop_w >= 640 && crop_h >= 360 {
+                                                        return Some(image::imageops::crop_imm(&img, off_x, off_y, crop_w, crop_h).to_image());
+                                                    }
+                                                }
+                                            }
                                             if img.width() >= 640 && img.height() >= 360 {
                                                 return Some(img);
                                             }
@@ -273,7 +350,7 @@ pub fn run() {
                                 }
                             }
 
-                            // Prioridad 2: Capturar el monitor principal
+                            // Prioridad 3: Capturar el monitor principal
                             if let Ok(monitors) = xcap::Monitor::all() {
                                 if let Some(mon) = monitors.first() {
                                     if let Ok(img) = mon.capture_image() {
@@ -423,7 +500,7 @@ pub fn run() {
                                             }
                                         }
                                         gestor_o.actualizar_escaneo_ocr(resultado);
-                                        gestor_o.show();
+                                        gestor_o.show_desde_ocr();
                                     }
                                 } else {
                                     // El panel ya está visible: verificar instantáneamente si el jugador hizo Reroll en alguna carta
@@ -498,14 +575,18 @@ pub fn run() {
                                     }
                                 }
                             } else {
-                                // Desaparición inmediata en cuanto el usuario selecciona un aumento en LoL
+                                // Desaparición inmediata de cartas en cuanto el usuario selecciona un aumento en LoL
                                 ultimos_hashes_titulos = [0, 0, 0];
                                 if gestor_o.obtener_estado().visible {
-                                    gestor_o.hide();
+                                    if gestor_o.es_apertura_manual() {
+                                        gestor_o.limpiar_cartas_manteniendo_hud();
+                                    } else {
+                                        gestor_o.hide();
+                                    }
                                 }
                             }
                         }
-                    } else if gestor_o.obtener_estado().visible {
+                    } else if gestor_o.obtener_estado().visible && (!en_partida || !gestor_o.es_apertura_manual()) {
                         ultimos_hashes_titulos = [0, 0, 0];
                         gestor_o.hide();
                     }

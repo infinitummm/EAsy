@@ -80,7 +80,7 @@ pub fn detectar_modo_por_sesion(sesion: &Value) -> Option<String> {
     if modo_texto == "CHERRY" || map_id == 30 {
         return Some("arena".to_string());
     }
-    if modo_texto == "ARAM_MAYHEM" || modo_texto == "MAYHEM" {
+    if modo_texto == "ARAM_MAYHEM" || modo_texto == "MAYHEM" || modo_texto == "KIWI" {
         return Some("aram_mayhem".to_string());
     }
     if modo_texto == "ARAM" || map_id == 12 {
@@ -91,7 +91,11 @@ pub fn detectar_modo_por_sesion(sesion: &Value) -> Option<String> {
             .unwrap_or("")
             .to_lowercase();
 
-        if mutator.contains("mayhem") || desc_queue.contains("mayhem") || desc_queue.contains("caos") {
+        if mutator.contains("mayhem")
+            || mutator.contains("kiwi")
+            || desc_queue.contains("mayhem")
+            || desc_queue.contains("caos")
+        {
             return Some("aram_mayhem".to_string());
         }
         return Some("aram".to_string());

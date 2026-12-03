@@ -218,10 +218,10 @@ export function crearPuenteNativo() {
         try {
           return await invoke('app_get_version');
         } catch {
-          return '2.0.0';
+          return '2.1.0';
         }
       }
-      return '2.0.0';
+      return '2.1.0';
     },
 
     getSettings: (): Promise<AppSettings> => genericInvoke(IPC_CHANNELS.SETTINGS_GET),
@@ -303,10 +303,12 @@ export function crearPuenteNativo() {
       const targetPatch = params.patch ? formatDisplayPatch(params.patch) : displayPatch;
       const elo = params.elo || 'emerald_plus';
       try {
-        const isGeneral = params.viewMode === 'general' || !params.opponentId || params.opponentId <= 0;
+        const isMirrorOrMissing = !params.opponentId || params.opponentId <= 0 || params.opponentId === params.championId;
+        const isGeneral = params.viewMode === 'general' || isMirrorOrMissing;
+        const effectiveOpponentId = isMirrorOrMissing ? 0 : params.opponentId;
         const key = isGeneral
           ? opggClientInstancia.construirClaveGeneral(params.championId, params.role, elo, targetPatch)
-          : opggClientInstancia.construirClaveMatchup(params.championId, params.role, params.opponentId, targetPatch);
+          : opggClientInstancia.construirClaveMatchup(params.championId, params.role, effectiveOpponentId, targetPatch);
 
         if (!params.forceRefresh) {
           await prewarmSqliteOpGgKey(key);
@@ -325,7 +327,7 @@ export function crearPuenteNativo() {
         } else {
           opggData = await opggClientInstancia.getLaneMatchupGuide({
             championId: params.championId,
-            opponentId: params.opponentId,
+            opponentId: effectiveOpponentId,
             role: params.role,
             patch: targetPatch,
             elo,
@@ -491,7 +493,8 @@ export function crearPuenteNativo() {
       viewMode?: 'general' | 'matchup';
     }) => {
       try {
-        if (params.viewMode === 'general' || !params.opponentId || params.opponentId <= 0) {
+        const isMirrorOrMissing = !params.opponentId || params.opponentId <= 0 || params.opponentId === params.championId;
+        if (params.viewMode === 'general' || isMirrorOrMissing) {
           return await opggClientInstancia.getChampionAnalysis({
             championId: params.championId,
             role: params.role,

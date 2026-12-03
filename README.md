@@ -20,11 +20,12 @@
 
 ---
 
-## Nueva Arquitectura Nativa: Tauri v2 + Rust (v2.0.0 — Persona 3 Reload Edition)
+## Nueva Arquitectura Nativa: Tauri v2 + Rust (v2.1.0 — Persona 3 Reload Edition)
 
-En su versión **v2.0.0**, **EAsy** recibe un rediseño completo estilo **Menú Dark Hour de Persona 3 Reload**, sincronización en vivo con el **parche 26.23** de OP.GG / Data Dragon y optimización extrema de recursos (**Modo Ultra-Ligero**):
-* **Consumo de memoria y CPU ultra bajo:** Reducción de ~350 MB a **~40 MB de RAM**, cero procesos PowerShell cuando LoL está cerrado, caché SQLite WAL y captura OCR activada únicamente dentro de partidas **Arena** o **ARAM Caos**.
-* **Instalador ligero:** Reducción del peso de descarga de ~135 MB a tan solo **~5.8 MB** (`EAsy_2.0.0_x64-setup.exe`).
+En su versión **v2.1.0**, **EAsy** combina el rediseño completo estilo **Menú Dark Hour de Persona 3 Reload** con precisión total en builds OP.GG y overlay de aumentos renovado para Arena / ARAM Caos:
+* **Builds completas y sin fallos de espejo:** Corrección de selecciones espejo en jungla/carril, rutas de 6 ítems completas (iniciales, botas, núcleo 1–3 y opciones 4°/5°/6° deduplicadas) e importación directa con mayor tasa de victoria verificada.
+* **Overlay in-game funcional en Modo Ventana y Sin Bordes:** Detección nativa de `KIWI` / `ARAM_MAYHEM` / `ARENA`, captura precisa sobre el lienzo del juego, catálogo actualizado de 600+ aumentos desde CommunityDragon, tiers calibrados con OP.GG y Mini-HUD compacto por atajo `Ctrl+Shift+O`.
+* **Consumo de memoria y CPU ultra bajo:** Reducción de ~350 MB a **~40 MB de RAM**, cero procesos PowerShell cuando LoL está cerrado y caché SQLite WAL (`EAsy_2.1.0_x64-setup.exe`).
 * **Modo Ultra-Ligero (Eco):** Interruptor en 1 clic que desactiva animaciones decorativas y backdrop geométrico para conservar al máximo los FPS en PCs modestos.
 * **Overlay Nativo de Aumentos para Arena y ARAM:** Detección en vivo de las 3 cartas de aumentos con OCR local, emparejamiento con datos de OP.GG y visualización instantánea sin tapar la interfaz del juego (`Ctrl+Shift+O` para alternar).
 * **100% Seguro con Vanguard:** Cero inyección de DLLs, cero lectura de memoria protegida, sin simulación de clics ni trampas. Únicamente lectura local de Live Client Data API (`https://127.0.0.1:2999`), LCU lockfile y APIs públicas de Riot / OP.GG.

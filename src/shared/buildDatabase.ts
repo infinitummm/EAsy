@@ -2,15 +2,16 @@ import { GeminiMatchupRecommendation, Role } from './types';
 import { getChampionName } from './champions';
 
 /**
- * Base de datos táctica de contingencia y builds hiperprecisas de League of Legends Parche 26.20 (Temporada 2026).
+ * Base de datos táctica de contingencia y builds hiperprecisas de League of Legends Parche 26.23 (Temporada 2026).
  * Garantiza que cada campeón y cada posición reciban objetos, runas y órdenes de habilidades exactos
- * y vigentes, incluso sin conexión a Gemini o sin API Key.
+ * y vigentes, incluso sin conexión a OP.GG MCP.
  */
 
 interface ChampionBuildProfile {
   primaryRole: Role;
   startingItems: number[];
   coreItems: number[];
+  bootsOverride?: number;
   situationalItems: Array<{ itemId: number; condition: string }>;
   primaryStyleId: number;
   subStyleId: number;
@@ -28,7 +29,7 @@ interface ChampionBuildProfile {
 }
 
 /**
- * Perfiles específicos de élite para campeones populares / representativos en el Parche 26.20.
+ * Perfiles específicos de élite para campeones populares / representativos en el Parche 26.23.
  */
 const CHAMPION_PROFILES: Record<number, ChampionBuildProfile> = {
   // Caitlyn (ID 51)
@@ -336,6 +337,113 @@ const CHAMPION_PROFILES: Record<number, ChampionBuildProfile> = {
     levelSpikes: ['Nivel 3 con combo completo de sombra', 'Nivel 6 con Marca de la Muerte'],
     enemyThreats: ['Reloj de Arena de Zhonya y controles fijos de objetivo único.'],
     winCondition: 'Cazar a los objetivos frágiles antes del inicio de las peleas por el dragón.'
+  },
+
+  // Lee Sin (ID 64) - Luchador Jungla (Parche 26.23 OP.GG Esmeralda+)
+  64: {
+    primaryRole: 'JUNGLE',
+    startingItems: [1101, 2003], // Cría de Garraígnis + Poción de Vida
+    coreItems: [6692, 3071, 6333], // Eclipse + Cuchilla Negra + Danza de la Muerte
+    bootsOverride: 3047, // Punteras de Acero Revestidas
+    situationalItems: [
+      { itemId: 3026, condition: 'Ángel Guardián de 4°/5° objeto para zambullidas en peleas de objetivo' },
+      { itemId: 3156, condition: 'Fauces de Malmortius frente a composiciones de ráfaga AP' },
+      { itemId: 3053, condition: 'Guantelete de Sterak para tenacidad y escudo en 5v5' },
+      { itemId: 3142, condition: 'Filo Fantasma de Youmuu para rotaciones rápidas y presión en ventaja' },
+      { itemId: 6610, condition: 'Cielo Desgarrado para curación sostenida en escaramuzas' }
+    ],
+    primaryStyleId: 8000, // Precisión
+    subStyleId: 8300,     // Inspiración
+    // Conquistador (8010), Triunfo (9111), Leyenda: Presteza (9104), Golpe de Gracia (8014) | Calzado Mágico (8304), Perspicacia Cósmica (8347)
+    selectedPerkIds: [8010, 9111, 9104, 8014, 8304, 8347, 5005, 5008, 5001],
+    runesRationale: 'Conquistador maximiza el daño y curación en combos Q-W-E extendidos; Calzado Mágico y Perspicacia Cósmica reducen el CD de Destello y Aplastar para jugadas de Insec.',
+    buildRationale: 'Eclipse + Cuchilla Negra + Danza de la Muerte lidera en winrate en Esmeralda+, ofreciendo daño explosivo temprano, reducción de armadura para el equipo y mitigación en teamfights.',
+    skillPriority: ['Q', 'W', 'E', 'R'],
+    firstThreeLevels: ['Q', 'W', 'E'],
+    skillRationale: 'Maximiza la Q para mayor ritmo de limpieza y remate; luego W para escudo, robo de vida y movilidad en escaramuzas.',
+    waveManagement: 'Acompaña el empuje tras cada gank exitoso para asegurar prioridad sobre cangrejos, larvas y dragones.',
+    tradingPlan: 'Acércate con Salvaguarda (W) a un súbdito o centinela, aplica Ralentizar (E) y reserva Onda Sónica (Q) cuando el rival gaste su desplazamiento.',
+    levelSpikes: ['Nivel 3 con doble mejora y gank inmediato', 'Nivel 6 con Furia del Dragón (patada Insec)', '1° objeto Eclipse para dominar duelos en río'],
+    enemyThreats: ['Controles instantáneos al entrar con la segunda Q y composiciones con mucha armadura temprana.'],
+    winCondition: 'Generar ventaja en los primeros 15 minutos con emboscadas y aislamientos clave mediante R + Destello.'
+  },
+
+  // Viego (ID 234) - Jungla Luchador Crítico/On-Hit
+  234: {
+    primaryRole: 'JUNGLE',
+    startingItems: [1101, 2003],
+    coreItems: [6672, 6610, 3078], // Matakrakens + Cielo Desgarrado + Fuerza de la Trinidad
+    bootsOverride: 3111, // Botas de Mercurio
+    situationalItems: [
+      { itemId: 6333, condition: 'Danza de la Muerte para aguantar hasta conseguir la primera posesión' },
+      { itemId: 3053, condition: 'Guantelete de Sterak contra burst pesado' },
+      { itemId: 3026, condition: 'Ángel Guardián como seguro en peleas finales' }
+    ],
+    primaryStyleId: 8000,
+    subStyleId: 8300,
+    selectedPerkIds: [8010, 9111, 9104, 8014, 8304, 8347, 5005, 5008, 5001],
+    runesRationale: 'Conquistador se acumula al instante con W + autoataque doble de pasiva y Q; Inspiración acelera tus botas y Aplastar.',
+    buildRationale: 'Matakrakens acelera la limpieza y el primer derribo, seguido de Cielo Desgarrado para supervivencia en cadena de posesiones.',
+    skillPriority: ['Q', 'E', 'W', 'R'],
+    firstThreeLevels: ['Q', 'W', 'E'],
+    skillRationale: 'Maximiza Q para limpieza y daño sostenido, y E para velocidad de ataque y rotaciones ocultas.',
+    waveManagement: 'Prioriza campamentos rápidos y peleas por larvas/dragones donde puedas encadenar reinicios.',
+    tradingPlan: 'Inicia desde la niebla de E, impacta W cargada y alterna habilidades con autoataques dobles.',
+    levelSpikes: ['Nivel 6 para remates con Rompecorazones', 'Matakrakens completado'],
+    enemyThreats: ['Cadenas de CC antes de obtener la primera posesión.'],
+    winCondition: 'Conseguir el primer derribo en teamfights y encadenar posesiones con curación y reinicios de R.'
+  },
+
+  // Jarvan IV (ID 59) - Jungla Iniciador
+  59: {
+    primaryRole: 'JUNGLE',
+    startingItems: [1101, 2003],
+    coreItems: [6692, 6610, 3071], // Eclipse + Cielo Desgarrado + Cuchilla Negra
+    bootsOverride: 3047,
+    situationalItems: [
+      { itemId: 6333, condition: 'Danza de la Muerte tras iniciar sobre varios rivales' },
+      { itemId: 3026, condition: 'Ángel Guardián para forzar peleas por Barón' },
+      { itemId: 3156, condition: 'Fauces de Malmortius contra daño mágico en área' }
+    ],
+    primaryStyleId: 8000,
+    subStyleId: 8300,
+    selectedPerkIds: [8010, 9111, 9104, 8014, 8304, 8347, 5005, 5008, 5001],
+    runesRationale: 'Conquistador sostiene los duelos largos tras el combo E+Q, mientras Perspicacia Cósmica reduce el enfriamiento de Destello y Aplastar.',
+    buildRationale: 'Eclipse + Cielo Desgarrado + Cuchilla Negra combinan escudo, curación al impactar y reducción de armadura en área.',
+    skillPriority: ['Q', 'W', 'E', 'R'],
+    firstThreeLevels: ['E', 'Q', 'W'],
+    skillRationale: 'Maximiza la Q para daño de penetración de armadura y menor CD de combos E+Q.',
+    waveManagement: 'Gankea carriles sin movilidad desde nivel 2 o 3 aprovechando E+Q.',
+    tradingPlan: 'Lanza E+Q por detrás del rival para cortar su ruta de huida.',
+    levelSpikes: ['Nivel 2/3 combo E+Q', 'Nivel 6 Cataclismo para encerrar carries sin Destello'],
+    enemyThreats: ['Desplazamientos que salgan del Cataclismo si no forzaste su Destello antes.'],
+    winCondition: 'Atrapar a múltiples objetivos clave dentro de Cataclismo para habilitar el daño en área del equipo.'
+  },
+
+  // Ambessa (ID 799) - Top/Jungla Luchadora
+  799: {
+    primaryRole: 'TOP',
+    startingItems: [1055, 2003],
+    coreItems: [6692, 3161, 6333], // Eclipse + Lanza de Shojin + Danza de la Muerte
+    bootsOverride: 3047,
+    situationalItems: [
+      { itemId: 3071, condition: 'Cuchilla Negra contra tanques de mucha armadura' },
+      { itemId: 3156, condition: 'Fauces de Malmortius contra burst AP' },
+      { itemId: 3026, condition: 'Ángel Guardián como cierre de peleas' }
+    ],
+    primaryStyleId: 8000,
+    subStyleId: 8400,
+    selectedPerkIds: [8010, 9111, 9105, 8299, 8473, 8451, 5008, 5008, 5001],
+    runesRationale: 'Conquistador se carga fluidamente intercalando autoataques con los desplazamientos de su pasiva.',
+    buildRationale: 'Eclipse + Shojin + Danza de la Muerte maximiza aceleración de habilidades y escudos repetidos.',
+    skillPriority: ['Q', 'E', 'W', 'R'],
+    firstThreeLevels: ['Q', 'W', 'E'],
+    skillRationale: 'Maximiza Q para limpiar oleadas y castigar en intercambios.',
+    waveManagement: 'Usa los desplazamientos de pasiva para castigar últimos golpes sin regalarte bajo torre.',
+    tradingPlan: 'Desliza lateralmente para esquivar skillshots entre cada activación de Q y W.',
+    levelSpikes: ['Nivel 6 Ejecución Pública sobre la retaguardia', 'Eclipse completado'],
+    enemyThreats: ['Efectos de arraigo o inmovilización que corten tus desplazamientos.'],
+    winCondition: 'Flanquear y sumergirse directamente sobre el tirador enemigo con Ejecución Pública.'
   }
 };
 
@@ -347,6 +455,29 @@ const CHAMPION_PROFILES: Record<number, ChampionBuildProfile> = {
 export type ChampionClass = 'AP_MAGE' | 'AD_MARKSMAN' | 'AD_ASSASSIN' | 'AP_ASSASSIN' | 'BRUISER' | 'TANK' | 'ENCHANTER';
 
 const CHAMPION_CLASSES: Record<number, ChampionClass> = {
+  // Luchadores / Colosos AD (Bruisers / Fighters / Skirmishers)
+  5: 'BRUISER',    // Xin Zhao
+  24: 'BRUISER',   // Jax
+  39: 'BRUISER',   // Irelia
+  58: 'BRUISER',   // Renekton
+  59: 'BRUISER',   // Jarvan IV
+  62: 'BRUISER',   // Wukong
+  64: 'BRUISER',   // Lee Sin
+  92: 'BRUISER',   // Riven
+  114: 'BRUISER',  // Fiora
+  122: 'BRUISER',  // Darius
+  157: 'BRUISER',  // Yasuo
+  164: 'BRUISER',  // Camille
+  233: 'BRUISER',  // Briar
+  234: 'BRUISER',  // Viego
+  254: 'BRUISER',  // Vi
+  266: 'BRUISER',  // Aatrox
+  421: 'BRUISER',  // Rek'Sai
+  777: 'BRUISER',  // Yone
+  799: 'BRUISER',  // Ambessa
+  875: 'BRUISER',  // Sett
+  887: 'BRUISER',  // Gwen
+
   // Magos de Daño Mágico (AP Mages / Artillería / Batalla)
   1: 'AP_MAGE',    // Annie
   13: 'AP_MAGE',   // Ryze
@@ -672,18 +803,18 @@ function getArchetypeProfile(role: Role, championId?: number): ChampionBuildProf
     case 'JUNGLE':
       return {
         primaryRole: 'JUNGLE',
-        startingItems: [1102, 2003], // Cría de Caminavientos + Poción
-        coreItems: [6631, 6692, 3071], // Cielo Desgarrado + Eclipse + Cuchilla Negra
+        startingItems: [1101, 2003], // Cría de Garraígnis + Poción
+        coreItems: [6692, 3071, 6333], // Eclipse + Cuchilla Negra + Danza de la Muerte
         situationalItems: [
-          { itemId: 3053, condition: 'Guantelete de Sterak para sobrevivir en combates masivos' },
           { itemId: 3026, condition: 'Ángel Guardián para asegurar peleas de Barón' },
+          { itemId: 3053, condition: 'Guantelete de Sterak para sobrevivir en combates masivos' },
           { itemId: 3156, condition: 'Fauces de Malmortius contra composiciones AP pesadas' }
         ],
         primaryStyleId: 8000,
-        subStyleId: 8100,
-        selectedPerkIds: [8010, 9111, 9104, 8299, 8143, 8106, 5008, 5008, 5011],
-        runesRationale: 'Conquistador para duelos prolongados en río y Cazador Incansable para presencia en todo el mapa.',
-        buildRationale: 'Equilibrio de daño, curación y reducción de armadura para escaramuzas tempranas.',
+        subStyleId: 8300,
+        selectedPerkIds: [8010, 9111, 9104, 8014, 8304, 8347, 5005, 5008, 5001],
+        runesRationale: 'Conquistador para duelos prolongados en río e Inspiración para botas y enfriamiento de Aplastar.',
+        buildRationale: 'Equilibrio de daño temprano, reducción de armadura y mitigación de daño explosivo en escaramuzas.',
         skillPriority: ['Q', 'W', 'E', 'R'],
         firstThreeLevels: ['Q', 'W', 'E'],
         skillRationale: 'Habilidad de limpieza principal primero para una ruta rápida hacia nivel 4.',
@@ -691,7 +822,7 @@ function getArchetypeProfile(role: Role, championId?: number): ChampionBuildProf
         tradingPlan: 'Espera a que las líneas rivales gasten su escape antes de emboscar.',
         levelSpikes: ['Nivel 4 con doble mejora', 'Nivel 6 para ganks definitivos'],
         enemyThreats: ['Invasiones tempranas si tu equipo no tiene prioridad en las líneas adyacentes.'],
-        winCondition: 'Asegurar los 6 larvas del vacío y controlar los dragones elementales.'
+        winCondition: 'Asegurar las larvas del vacío y controlar los dragones elementales.'
       };
 
     case 'TOP':
@@ -764,24 +895,35 @@ export function getAccurateFallbackRecommendation(params: {
 
   // Botas adaptadas por arquetipo y rol
   const champClass = getChampionClass(params.championId);
-  let bootsId = 3006; // Berserker
-  if (champClass === 'AP_MAGE' || champClass === 'AP_ASSASSIN' || profile.primaryStyleId === 8200) {
-    bootsId = 3020; // Hechicero
-  } else if (champClass === 'TANK' || params.role === 'TOP') {
-    bootsId = 3047; // Blindadas
-  } else if (champClass === 'ENCHANTER' || champClass === 'AD_ASSASSIN') {
-    bootsId = 3158; // Jonias
-  } else if (params.role === 'JUNGLE') {
-    bootsId = 3111; // Mercurio
+  let bootsId = profile.bootsOverride || 3006; // Berserker por defecto para tiradores
+  if (!profile.bootsOverride) {
+    if (champClass === 'AP_MAGE' || champClass === 'AP_ASSASSIN' || profile.primaryStyleId === 8200) {
+      bootsId = 3020; // Hechicero
+    } else if (champClass === 'TANK' || champClass === 'BRUISER' || params.role === 'TOP') {
+      bootsId = 3047; // Punteras de Acero Revestidas
+    } else if (champClass === 'ENCHANTER' || champClass === 'AD_ASSASSIN') {
+      bootsId = 3158; // Jonias
+    } else if (params.role === 'JUNGLE') {
+      bootsId = 3047; // Blindadas
+    }
   }
+
+  const completedItems = Array.from(
+    new Set([
+      profile.coreItems[0],
+      bootsId,
+      ...profile.coreItems.slice(1),
+      ...profile.situationalItems.map((s) => s.itemId),
+    ].filter((id) => id > 0))
+  ).slice(0, 6);
 
   return {
     championId: params.championId,
     opponentChampionId: params.opponentId,
     assignedRole: params.role,
-    patchVersion: params.patch || '26.20',
+    patchVersion: params.patch || '26.23',
     difficultyRating: 5,
-    matchupSummary: `Configura tu Gemini API Key en Ajustes para análisis profundo con IA. Análisis competitivo del Parche 26.20 para ${champName} contra ${oppName} en ${params.role}. Mantén el control de oleadas y respeta los picos de poder tempranos.`,
+    matchupSummary: `Análisis competitivo del Parche ${params.patch || '26.23'} para ${champName} contra ${oppName} en ${params.role} (Ajustes tácticos locales de respaldo). Mantén el control de objetivos y respeta los picos de poder tempranos.`,
     runesRecommendation: {
       primaryStyleId: profile.primaryStyleId,
       subStyleId: profile.subStyleId,
@@ -791,7 +933,11 @@ export function getAccurateFallbackRecommendation(params: {
     buildRecommendation: {
       startingItems: profile.startingItems,
       coreItems: profile.coreItems,
+      completedItems,
       situationalItems: profile.situationalItems,
+      fourthItems: profile.situationalItems.slice(0, 2).map((s) => s.itemId),
+      fifthItems: profile.situationalItems.slice(1, 3).map((s) => s.itemId),
+      sixthItems: profile.situationalItems.slice(2, 4).map((s) => s.itemId),
       boots: bootsId,
       rationale: profile.buildRationale
     },

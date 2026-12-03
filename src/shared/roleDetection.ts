@@ -279,6 +279,22 @@ export function detectPlayerRole(
   return 'TOP';
 }
 
+function pickDefaultFallbackOpponent(detectedRole: Role, localChampId: number): number {
+  switch (detectedRole) {
+    case 'BOTTOM':
+      return localChampId === 22 ? 51 : 22; // Ashe (o Caitlyn si soy Ashe)
+    case 'MIDDLE':
+      return localChampId === 103 ? 238 : 103; // Ahri (o Zed si soy Ahri)
+    case 'JUNGLE':
+      return localChampId === 64 ? 234 : 64; // Lee Sin (o Viego si soy Lee Sin)
+    case 'UTILITY':
+      return localChampId === 412 ? 89 : 412; // Thresh (o Leona si soy Thresh)
+    case 'TOP':
+    default:
+      return localChampId === 24 ? 122 : 24; // Jax (o Darius si soy Jax)
+  }
+}
+
 /**
  * Predice de forma inteligente el oponente en línea conociendo el rol y campeón del jugador local.
  */
@@ -289,15 +305,7 @@ export function predictOpponentId(
   localChampId: number
 ): number {
   if (!session || !session.theirTeam || session.theirTeam.length === 0) {
-    // Fallback temático según rol
-    switch (detectedRole) {
-      case 'BOTTOM': return 22; // Ashe
-      case 'MIDDLE': return 103; // Ahri
-      case 'JUNGLE': return 64;  // Lee Sin
-      case 'UTILITY': return 412; // Thresh
-      case 'TOP':
-      default: return 24; // Jax
-    }
+    return pickDefaultFallbackOpponent(detectedRole, localChampId);
   }
 
   // 1. Mismo rol explícito oficial en el equipo enemigo
@@ -342,13 +350,6 @@ export function predictOpponentId(
     }
   }
 
-  // 5. Fallback temático según rol si ningún enemigo ha revelado campeón
-  switch (detectedRole) {
-    case 'BOTTOM': return 22; // Ashe
-    case 'MIDDLE': return 103; // Ahri
-    case 'JUNGLE': return 64;  // Lee Sin
-    case 'UTILITY': return 412; // Thresh
-    case 'TOP':
-    default: return 24; // Jax
-  }
+  // 5. Fallback temático según rol evitando espejo si ningún enemigo ha revelado campeón
+  return pickDefaultFallbackOpponent(detectedRole, localChampId);
 }

@@ -121,7 +121,7 @@ pub fn evaluar_visibilidad_panel(muestras: &[MuestraRoi]) -> bool {
         return false;
     }
 
-    // 2. REGLA DE FONDOS OSCUROS UNIFORMES DE LAS 3 CARTAS (luminancia <= 62.0 y sin azul brillante de hielo ARAM)
+    // 2. REGLA DE FONDOS OSCUROS UNIFORMES DE LAS 3 CARTAS (tolera tintes azules de ARAM Caos/Prisma pero rechaza hielo brillante ARAM b >= 100)
     let fondos: Vec<&MuestraRoi> = muestras.iter().filter(|m| m.tipo == TipoMuestra::FondoCarta).collect();
     let mut fondos_oscuros = 0;
     let mut min_lum_oscuro = 255.0f32;
@@ -129,8 +129,7 @@ pub fn evaluar_visibilidad_panel(muestras: &[MuestraRoi]) -> bool {
 
     for f in &fondos {
         let lum = f.color.luminancia();
-        // El interior de la carta es gris/azul muy oscuro (b <= 85, lum <= 62.0)
-        if lum <= 62.0 && f.color.b <= 85 {
+        if lum <= 76.0 && f.color.b <= 96 {
             fondos_oscuros += 1;
             if lum < min_lum_oscuro {
                 min_lum_oscuro = lum;
@@ -141,10 +140,10 @@ pub fn evaluar_visibilidad_panel(muestras: &[MuestraRoi]) -> bool {
         }
     }
 
-    // Las 3 cartas tienen el mismo fondo oscuro uniforme (diferencia máxima de luminancia <= 26)
+    // Las 3 cartas tienen el mismo fondo oscuro uniforme (diferencia máxima de luminancia <= 30)
     let min_fondos_requeridos = if fondos.len() >= 6 { 4 } else { 2 };
     let uniformidad_oscura =
-        fondos_oscuros >= min_fondos_requeridos && (max_lum_oscuro - min_lum_oscuro) <= 26.0;
+        fondos_oscuros >= min_fondos_requeridos && (max_lum_oscuro - min_lum_oscuro) <= 30.0;
 
     // 3. REGLA DE CONTRASTE CON PASILLOS INTER-CARTAS
     let huecos: Vec<&MuestraRoi> = muestras.iter().filter(|m| m.tipo == TipoMuestra::HuecoInterCarta).collect();
@@ -174,7 +173,7 @@ pub fn evaluar_visibilidad_panel(muestras: &[MuestraRoi]) -> bool {
     for b in bordes {
         let lum = b.color.luminancia();
         // El marco de la carta (plata, oro o prismático) debe contrastar claramente con el fondo oscuro interno
-        if (lum - prom_fondo) >= 35.0 && (lum >= 85.0 || b.color.saturacion_cromatica() >= 25) {
+        if (lum - prom_fondo) >= 24.0 && (lum >= 75.0 || b.color.saturacion_cromatica() >= 20) {
             bordes_con_contraste += 1;
         }
     }

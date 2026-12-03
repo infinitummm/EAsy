@@ -109,7 +109,7 @@ impl ServicioAumentosModo {
         patch: Option<&str>,
     ) -> DatosModoCampeon {
         let _ = campeon_nombre;
-        let cache_key = format!("opgg:augments:{}:{}:{}", modo, champion_id, patch.unwrap_or("latest"));
+        let cache_key = format!("opgg:v2:augments:{}:{}:{}", modo, champion_id, patch.unwrap_or("latest"));
 
         // 1. Verificar caché SQLite (TTL 24 horas = 86400 segundos)
         if let Ok(Some(cached_json)) = self.bd.obtener_cache_modo(&cache_key, 86400) {
@@ -184,9 +184,9 @@ impl ServicioAumentosModo {
                 }
                 lista_final.push(fusionado);
             } else {
-                // Fallback de tier por rareza cuando el aumento tiene baja muestra en OP.GG
+                // Fallback provisional cuando el aumento aún no tiene muestra en OP.GG (prioridad inferior a stats verificados)
                 let tier_fallback = match cat.rarity.as_deref().unwrap_or("silver") {
-                    "prismatic" => Some("S".to_string()),
+                    "prismatic" => Some("A".to_string()),
                     "gold" => Some("B".to_string()),
                     _ => Some("C".to_string()),
                 };
@@ -198,8 +198,8 @@ impl ServicioAumentosModo {
                     name: cat.name.clone(),
                     name_es: cat.name_es.clone().or_else(|| cd_extra.and_then(|c| c.name_es.clone())),
                     rarity: cat.rarity.clone(),
-                    icon_url: cat.icon_url.clone(),
-                    desc: cat.desc.clone(),
+                    icon_url: cat.icon_url.clone().or_else(|| cd_extra.and_then(|c| c.icon_url.clone())),
+                    desc: cat.desc.clone().or_else(|| cd_extra.and_then(|c| c.desc.clone())),
                     desc_es: cat.desc_es.clone().or_else(|| cd_extra.and_then(|c| c.desc_es.clone())),
                     tier: tier_fallback,
                     pick_rate: None,
@@ -213,7 +213,7 @@ impl ServicioAumentosModo {
         for (cd_id, cd_aug) in &cdragon_mapa {
             if !ids_conocidos.contains(cd_id) && cd_aug.name.trim().len() >= 3 {
                 let tier_fallback = match cd_aug.rarity.as_deref().unwrap_or("silver") {
-                    "prismatic" => Some("S".to_string()),
+                    "prismatic" => Some("A".to_string()),
                     "gold" => Some("B".to_string()),
                     _ => Some("C".to_string()),
                 };
@@ -232,6 +232,36 @@ impl ServicioAumentosModo {
                 });
             }
         }
+
+        // Ordenar priorizando aumentos con rendimiento OP.GG verificado y mayor rendimiento/tier
+        fn rango_tier(t: Option<&str>) -> i32 {
+            match t {
+                Some("S+") => 6,
+                Some("S") => 5,
+                Some("A") => 4,
+                Some("B") => 3,
+                Some("C") => 2,
+                Some("D") => 1,
+                _ => 0,
+            }
+        }
+        lista_final.sort_by(|a, b| {
+            let a_verif = a.win_rate.is_some();
+            let b_verif = b.win_rate.is_some();
+            b_verif
+                .cmp(&a_verif)
+                .then_with(|| {
+                    let ta = rango_tier(a.tier.as_deref());
+                    let tb = rango_tier(b.tier.as_deref());
+                    tb.cmp(&ta)
+                })
+                .then_with(|| {
+                    b.win_rate
+                        .unwrap_or(0.0)
+                        .partial_cmp(&a.win_rate.unwrap_or(0.0))
+                        .unwrap_or(std::cmp::Ordering::Equal)
+                })
+        });
 
         let total_analizados = lista_final.iter().filter(|a| a.tier.is_some()).count();
         let ahora = std::time::SystemTime::now()
@@ -321,14 +351,14 @@ impl ServicioAumentosModo {
                 cat_info.and_then(|c| c.name_es.clone())
             };
 
-            // Mapeo balanceado según escala real de rendimiento y tier de OP.GG
-            let tier_badge = if tier_raw <= 2 || perf >= 120.0 {
+            // Escala calibrada con OP.GG MCP (tier 3..5 y performance ~50..92+)
+            let tier_badge = if tier_raw <= 2 || (tier_raw == 3 && perf >= 77.0) || perf >= 81.0 {
                 "S"
-            } else if tier_raw == 3 || perf >= 90.0 {
+            } else if tier_raw == 3 || perf >= 71.0 {
                 "A"
-            } else if tier_raw == 4 || perf >= 72.0 {
+            } else if tier_raw == 4 && perf >= 62.0 {
                 "B"
-            } else if perf >= 48.0 {
+            } else if perf >= 52.0 {
                 "C"
             } else {
                 "D"
@@ -365,9 +395,9 @@ impl ServicioAumentosModo {
         Ok(lista)
     }
 
-    /// Descarga y cachea por 24 horas el catálogo oficial de aumentos en español de CommunityDragon.
+    /// Descarga y cachea por 24 horas el catálogo oficial más reciente (600+ aumentos de Arena y ARAM Caos/Kiwi) de CommunityDragon.
     pub async fn obtener_mapa_cdragon_es(&self) -> HashMap<i64, AumentoCatalogo> {
-        let cache_key = "cdragon:arena:es_es:v1";
+        let cache_key = "cdragon:cherry:es_mx:v2";
         if let Ok(Some(cached_json)) = self.bd.obtener_cache_modo(cache_key, 86400) {
             if let Ok(mapa) = serde_json::from_str::<HashMap<i64, AumentoCatalogo>>(&cached_json) {
                 if !mapa.is_empty() {
@@ -376,68 +406,153 @@ impl ServicioAumentosModo {
             }
         }
 
-        let url = "https://raw.communitydragon.org/latest/cdragon/arena/es_es.json";
-        let resp = match self
+        let mut mapa = HashMap::new();
+
+        // 1. Fuente principal v1/cherry-augments.json (600+ aumentos Arena + Kiwi / ARAM Caos)
+        let cherry_urls = [
+            "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/es_mx/v1/cherry-augments.json",
+            "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/es_es/v1/cherry-augments.json",
+        ];
+
+        for url in cherry_urls {
+            if let Ok(r) = self
+                .cliente_http
+                .get(url)
+                .timeout(std::time::Duration::from_secs(5))
+                .send()
+                .await
+            {
+                if r.status().is_success() {
+                    if let Ok(val) = r.json::<serde_json::Value>().await {
+                        if let Some(arr) = val.as_array() {
+                            for item in arr {
+                                let id = item.get("id").and_then(|v| v.as_i64()).unwrap_or(0);
+                                if id <= 0 {
+                                    continue;
+                                }
+                                let api_name = item
+                                    .get("augmentNameId")
+                                    .and_then(|v| v.as_str())
+                                    .unwrap_or("")
+                                    .to_string();
+                                let name_es = item
+                                    .get("nameTRA")
+                                    .and_then(|v| v.as_str())
+                                    .map(|s| s.trim().to_string())
+                                    .filter(|s| !s.is_empty());
+                                let desc_es = item
+                                    .get("summaryDescription")
+                                    .and_then(|v| v.as_str())
+                                    .map(|s| s.trim().to_string())
+                                    .filter(|s| !s.is_empty());
+                                let rarity_raw = item
+                                    .get("rarity")
+                                    .and_then(|v| v.as_str())
+                                    .unwrap_or("kSilver");
+                                let rarity = match rarity_raw {
+                                    "kPrismatic" => Some("prismatic".to_string()),
+                                    "kGold" => Some("gold".to_string()),
+                                    _ => Some("silver".to_string()),
+                                };
+                                let icon_url = item
+                                    .get("augmentSmallIconPath")
+                                    .and_then(|v| v.as_str())
+                                    .map(|p| {
+                                        let lower = p.to_lowercase();
+                                        let trimmed = lower
+                                            .trim_start_matches("/lol-game-data/assets/")
+                                            .trim_start_matches('/');
+                                        format!(
+                                            "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/{}",
+                                            trimmed
+                                        )
+                                    });
+                                let name = name_es.clone().unwrap_or_else(|| api_name.clone());
+                                mapa.insert(
+                                    id,
+                                    AumentoCatalogo {
+                                        id,
+                                        key: api_name,
+                                        name,
+                                        name_es,
+                                        desc: None,
+                                        desc_es,
+                                        rarity,
+                                        icon_url,
+                                    },
+                                );
+                            }
+                            if !mapa.is_empty() {
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2. Enriquecer descripciones (y respaldo si falló cherry-augments) con cdragon/arena/es_es.json
+        if let Ok(r) = self
             .cliente_http
-            .get(url)
+            .get("https://raw.communitydragon.org/latest/cdragon/arena/es_es.json")
             .timeout(std::time::Duration::from_secs(4))
             .send()
             .await
         {
-            Ok(r) if r.status().is_success() => r,
-            _ => return HashMap::new(),
-        };
-
-        let val: serde_json::Value = match resp.json().await {
-            Ok(v) => v,
-            Err(_) => return HashMap::new(),
-        };
-
-        let mut mapa = HashMap::new();
-        if let Some(arr) = val.get("augments").and_then(|a| a.as_array()) {
-            for item in arr {
-                let id = item.get("id").and_then(|v| v.as_i64()).unwrap_or(0);
-                if id <= 0 {
-                    continue;
+            if r.status().is_success() {
+                if let Ok(val) = r.json::<serde_json::Value>().await {
+                    if let Some(arr) = val.get("augments").and_then(|a| a.as_array()) {
+                        for item in arr {
+                            let id = item.get("id").and_then(|v| v.as_i64()).unwrap_or(0);
+                            if id <= 0 {
+                                continue;
+                            }
+                            let desc_es = item
+                                .get("desc")
+                                .and_then(|v| v.as_str())
+                                .map(|s| s.to_string());
+                            if let Some(existing) = mapa.get_mut(&id) {
+                                if existing.desc_es.is_none() && desc_es.is_some() {
+                                    existing.desc_es = desc_es;
+                                }
+                                continue;
+                            }
+                            let api_name = item
+                                .get("apiName")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or("")
+                                .to_string();
+                            let name_es = item
+                                .get("name")
+                                .and_then(|v| v.as_str())
+                                .map(|s| s.to_string());
+                            let rarity_num = item.get("rarity").and_then(|v| v.as_i64()).unwrap_or(0);
+                            let rarity = match rarity_num {
+                                2 | 4 => Some("prismatic".to_string()),
+                                1 => Some("gold".to_string()),
+                                _ => Some("silver".to_string()),
+                            };
+                            let icon_small = item
+                                .get("iconSmall")
+                                .and_then(|v| v.as_str())
+                                .map(|p| format!("https://raw.communitydragon.org/latest/game/{}", p.to_lowercase()));
+                            let name = name_es.clone().unwrap_or_else(|| api_name.clone());
+                            mapa.insert(
+                                id,
+                                AumentoCatalogo {
+                                    id,
+                                    key: api_name,
+                                    name,
+                                    name_es,
+                                    desc: None,
+                                    desc_es,
+                                    rarity,
+                                    icon_url: icon_small,
+                                },
+                            );
+                        }
+                    }
                 }
-                let api_name = item
-                    .get("apiName")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("")
-                    .to_string();
-                let name_es = item
-                    .get("name")
-                    .and_then(|v| v.as_str())
-                    .map(|s| s.to_string());
-                let desc_es = item
-                    .get("desc")
-                    .and_then(|v| v.as_str())
-                    .map(|s| s.to_string());
-                let rarity_num = item.get("rarity").and_then(|v| v.as_i64()).unwrap_or(0);
-                let rarity = match rarity_num {
-                    2 | 4 => Some("prismatic".to_string()),
-                    1 => Some("gold".to_string()),
-                    _ => Some("silver".to_string()),
-                };
-                let icon_small = item
-                    .get("iconSmall")
-                    .and_then(|v| v.as_str())
-                    .map(|p| format!("https://raw.communitydragon.org/latest/game/{}", p.to_lowercase()));
-
-                let name = name_es.clone().unwrap_or_else(|| api_name.clone());
-                mapa.insert(
-                    id,
-                    AumentoCatalogo {
-                        id,
-                        key: api_name,
-                        name,
-                        name_es,
-                        desc: None,
-                        desc_es,
-                        rarity,
-                        icon_url: icon_small,
-                    },
-                );
             }
         }
 

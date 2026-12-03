@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import type {
   OverlayState,
   DatosModoCampeon,
@@ -110,57 +110,56 @@ export function OverlayApp() {
   const [cardSlots, setCardSlots] = useState<any[]>([null, null, null]);
   const [bestCardIndex, setBestCardIndex] = useState<1 | 2 | 3 | null>(null);
   const [isScanning, setIsScanning] = useState<boolean>(false);
-  const [scanStatus, setScanStatus] = useState<string>('Escaneando...');
-  const [collapsed, setCollapsed] = useState<boolean>(true);
+  const [scanStatus, setScanStatus] = useState<string>('Esperando cartas de aumento...');
+  const [collapsed, setCollapsed] = useState<boolean>(false);
 
-  // Temporizador de auto-cierre
-  const [countdown, setCountdown] = useState<number>(25);
-  const timerRef = useRef<NodeJS.Timeout | null>(null);
+  const aplicarEstadoOverlay = (incoming: OverlayState & { mode?: string }) => {
+    const resolvedMode = (incoming.gameMode || incoming.mode || '') as TipoModo;
+    setState((prev) => ({
+      ...prev,
+      ...incoming,
+      gameMode: resolvedMode || prev.gameMode,
+      data: incoming.data || prev.data,
+      championId: incoming.championId && incoming.championId > 0 ? incoming.championId : prev.championId,
+      championName: incoming.championName || prev.championName,
+    }));
 
-  // Escuchar estado inicial y cambios desde Electron
+    if (incoming.visible) {
+      setCollapsed(false);
+      if (incoming.cards && Array.isArray(incoming.cards) && incoming.cards.length === 3) {
+        setCardSlots(incoming.cards);
+        const c1 = incoming.cards[0]?.augment || null;
+        const c2 = incoming.cards[1]?.augment || null;
+        const c3 = incoming.cards[2]?.augment || null;
+        setCards([c1, c2, c3]);
+        setBestCardIndex((incoming.bestCardIndex as 1 | 2 | 3 | null) || null);
+      } else {
+        setCards([null, null, null]);
+        setCardSlots([null, null, null]);
+        setBestCardIndex(null);
+      }
+    } else {
+      setCollapsed(true);
+      setCards([null, null, null]);
+      setCardSlots([null, null, null]);
+      setBestCardIndex(null);
+    }
+  };
+
+  // Escuchar estado inicial y cambios desde Tauri/Electron
   useEffect(() => {
     const api = getApi();
     if (api?.overlayGetState) {
       api.overlayGetState().then((s: OverlayState) => {
         if (s) {
-          setState((prev) => ({
-            ...prev,
-            ...s,
-            data: s.data || prev.data,
-            championId: s.championId && s.championId > 0 ? s.championId : prev.championId,
-            championName: s.championName || prev.championName,
-          }));
+          aplicarEstadoOverlay(s as OverlayState & { mode?: string });
         }
       });
     }
 
     if (api?.onOverlayStateChanged) {
       const unsub = api.onOverlayStateChanged((newState: OverlayState) => {
-        setState((prev) => ({
-          ...prev,
-          ...newState,
-          data: newState.data || prev.data,
-          championId: newState.championId && newState.championId > 0 ? newState.championId : prev.championId,
-          championName: newState.championName || prev.championName,
-        }));
-        if (newState.visible) {
-          setCollapsed(false);
-          setCountdown(25);
-          if (newState.cards && Array.isArray(newState.cards) && newState.cards.length === 3) {
-            setCardSlots(newState.cards);
-            const c1 = newState.cards[0]?.augment || null;
-            const c2 = newState.cards[1]?.augment || null;
-            const c3 = newState.cards[2]?.augment || null;
-            setCards([c1, c2, c3]);
-            if ((newState as any).bestCardIndex) {
-              setBestCardIndex((newState as any).bestCardIndex);
-            }
-          }
-        } else {
-          setCollapsed(true);
-          setCards([null, null, null]);
-          setCardSlots([null, null, null]);
-        }
+        aplicarEstadoOverlay(newState as OverlayState & { mode?: string });
       });
       return () => {
         unsub?.();
@@ -204,9 +203,8 @@ export function OverlayApp() {
     if (api?.on) {
       const unsub = api.on('overlay:auto-trigger', (data: any) => {
         setCollapsed(false);
-        setCountdown(data?.autoDismissSeconds ?? 25);
         setIsScanning(true);
-        setScanStatus('1/3 Capturando pantalla...');
+        setScanStatus('Detectando cartas de aumento...');
         if (data?.championId > 0) {
           setState((prev) => ({
             ...prev,
@@ -243,54 +241,12 @@ export function OverlayApp() {
     }
   }, []);
 
-  // Cuenta regresiva para auto-ocultar
-  useEffect(() => {
-    if (collapsed) {
-      if (timerRef.current) clearInterval(timerRef.current);
-      return;
-    }
-
-    timerRef.current = setInterval(() => {
-      setCountdown((prev) => {
-        if (prev <= 1) {
-          setCollapsed(true);
-          const api = getApi();
-          api?.overlayHide?.();
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-
-    return () => {
-      if (timerRef.current) clearInterval(timerRef.current);
-    };
-  }, [collapsed]);
-
-  // Manejar paso de eventos de ratón (100% pasante por defecto hacia LoL)
-  const handleMouseEnter = () => {
-    const api = getApi();
-    api?.setIgnoreMouseEvents?.(false);
-  };
-
-  const handleMouseLeave = () => {
-    const api = getApi();
-    api?.setIgnoreMouseEvents?.(true, { forward: true });
-  };
-
-  useEffect(() => {
-    const api = getApi();
-    if (collapsed) {
-      api?.setIgnoreMouseEvents?.(true, { forward: true });
-    }
-  }, [collapsed]);
-
   const activeChampionId = state.championId && state.championId > 0 ? state.championId : 0;
   const champion = useMemo(() => {
     return activeChampionId > 0 ? getChampionById(activeChampionId) : null;
   }, [activeChampionId]);
 
-  // Cargar datos de mejoras si no están cargados
+  // Cargar datos de mejoras si no están cargados o cambió el modo
   useEffect(() => {
     if (activeChampionId > 0) {
       const api = getApi();
@@ -299,7 +255,7 @@ export function OverlayApp() {
           ? state.gameMode
           : 'aram_mayhem';
 
-      if (!state.data || state.data.championId !== activeChampionId) {
+      if (!state.data || state.data.championId !== activeChampionId || state.data.mode !== modoConsulta) {
         api?.getChampionAugments?.({
           championId: activeChampionId,
           mode: modoConsulta,
@@ -314,75 +270,171 @@ export function OverlayApp() {
     }
   }, [activeChampionId, state.gameMode, state.data]);
 
-  // Cartas reales leídas por OCR (NUNCA sustituir por top 3 recomendado - Ley 1)
+  const topChampionAugments = useMemo(() => {
+    const augs = state.data?.augments || [];
+    const tierOrder: Record<string, number> = { 'S+': 6, S: 5, A: 4, B: 3, C: 2, D: 1 };
+    return [...augs]
+      .sort((a, b) => {
+        const aHasStats = typeof a.winRate === 'number' && a.winRate > 0 ? 1 : 0;
+        const bHasStats = typeof b.winRate === 'number' && b.winRate > 0 ? 1 : 0;
+        if (aHasStats !== bHasStats) return bHasStats - aHasStats;
+        const ta = tierOrder[a.tier || 'C'] || 0;
+        const tb = tierOrder[b.tier || 'C'] || 0;
+        if (ta !== tb) return tb - ta;
+        return (b.winRate || 0) - (a.winRate || 0);
+      })
+      .slice(0, 6);
+  }, [state.data]);
+
+  // Cartas reales leídas por OCR (NUNCA inventar 3 cartas si OCR no está en pantalla)
   const displayCards = cards;
   const cantidadCartasReconocidas = displayCards.filter((c) => c !== null).length;
 
-  // Si está colapsado o hay menos de 2 cartas reales reconocidas por OCR, NO RENDERIZAR NADA
-  // (en LoL siempre salen 3 cartas juntas; esto evita al 100% que aparezca 1 sola carta suelta sin contexto)
-  if (collapsed || cantidadCartasReconocidas < 2) {
+  // Si está oculto o colapsado, no renderizar nada
+  if (!state.visible || collapsed) {
     return null;
   }
 
-  // Posiciones calibradas exactas en el hueco oscuro inferior de cada carta (debajo del texto de descripción, encima del borde inferior)
+  // Posiciones calibradas exactas en el hueco oscuro inferior de cada carta (sobre el canvas puro del juego)
   const cardPositions = [
     { left: '29.5%', top: '58.8%', index: 1 as const },
     { left: '50.0%', top: '58.8%', index: 2 as const },
     { left: '70.5%', top: '58.8%', index: 3 as const },
   ];
 
+  const champDisplayName = champion?.name || state.championName || 'Campeón';
+  const modeBadgeLabel = state.gameMode === 'arena' ? 'ARENA 2v2' : 'ARAM CAOS';
+
   return (
     <div
       className="w-screen h-screen relative pointer-events-none select-none overflow-hidden bg-transparent"
       style={{ background: 'transparent', backgroundColor: 'transparent' }}
     >
-      {/* 3 INSIGNIAS LIMPIAS Y MINIMALISTAS EN EL ESPACIO INFERIOR DE CADA CARTA (IDÉNTICO A LA REFERENCIA) */}
-      {cardPositions.map((pos, i) => {
-        const card = displayCards[i];
-        if (!card) {
-          return null;
-        }
-        const slotData = cardSlots[i];
-        const leftPct = slotData?.posXPct ? `${slotData.posXPct}%` : pos.left;
-        const topPct = slotData?.posYPct ? `${slotData.posYPct}%` : pos.top;
-        const displayName = card.nameEs || card.name;
+      {/* MODO ESCANEO ACTIVO: 3 INSIGNIAS SOBRE LAS CARTAS EN JUEGO */}
+      {cantidadCartasReconocidas >= 2 &&
+        cardPositions.map((pos, i) => {
+          const card = displayCards[i];
+          if (!card) {
+            return null;
+          }
+          const slotData = cardSlots[i];
+          const leftPct = slotData?.posXPct ? `${slotData.posXPct}%` : pos.left;
+          const topPct = slotData?.posYPct ? `${slotData.posYPct}%` : pos.top;
+          const displayName = card.nameEs || card.name;
+          const isBest = bestCardIndex === pos.index;
 
-        return (
-          <div
-            key={pos.index}
-            style={{
-              position: 'absolute',
-              left: leftPct,
-              top: topPct,
-              transform: 'translate(-50%, -50%)',
-            }}
-            className="pointer-events-none flex flex-col items-center gap-1 z-40 select-none"
-          >
-            <div className="flex items-center gap-2">
-              <TierShield tier={(card.tier || 'B') as TierBadge} />
-              <span
-                className="text-[19px] font-bold text-white leading-none select-none"
-                style={{
-                  fontFamily: 'system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif',
-                  textShadow: '0 2px 4px rgba(0, 0, 0, 0.95)',
-                }}
-              >
-                Tier
-              </span>
-            </div>
+          return (
             <div
-              className="text-[11px] font-semibold text-slate-100 tracking-wide truncate max-w-[170px] text-center"
+              key={pos.index}
               style={{
-                fontFamily: 'system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif',
-                textShadow: '0 2px 4px rgba(0, 0, 0, 0.95)',
+                position: 'absolute',
+                left: leftPct,
+                top: topPct,
+                transform: 'translate(-50%, -50%)',
               }}
-              title={displayName}
+              className="pointer-events-none flex flex-col items-center gap-1 z-40 select-none"
             >
-              {displayName}
+              {isBest && (
+                <div
+                  className="px-2.5 py-0.5 bg-[#00E5FF] text-[#030814] text-[10px] font-black tracking-widest uppercase border border-white/80 shadow-[0_0_12px_rgba(0,229,255,0.85)]"
+                  style={{ clipPath: 'polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%)' }}
+                >
+                  ★ MEJOR OPCIÓN ({champDisplayName})
+                </div>
+              )}
+
+              <div
+                className={`flex items-center gap-2 px-3 py-1.5 rounded border backdrop-blur-md ${
+                  isBest
+                    ? 'bg-[#04142E]/95 border-[#00E5FF] shadow-[0_0_16px_rgba(0,229,255,0.45)]'
+                    : 'bg-[#030B1B]/90 border-[#1D4E9E]/80 shadow-[0_2px_10px_rgba(0,0,0,0.8)]'
+                }`}
+              >
+                <TierShield tier={(card.tier || 'B') as TierBadge} />
+                <div className="flex flex-col">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[15px] font-black text-white leading-none">
+                      Tier {card.tier || 'B'}
+                    </span>
+                    {typeof card.winRate === 'number' && card.winRate > 0 && (
+                      <span className="text-[11px] font-extrabold text-[#00E5FF] leading-none">
+                        {card.winRate.toFixed(1)}%
+                      </span>
+                    )}
+                  </div>
+                  <span
+                    className="text-[11px] font-semibold text-slate-100 tracking-wide truncate max-w-[165px]"
+                    title={displayName}
+                  >
+                    {displayName}
+                  </span>
+                </div>
+                {card.rarity && <RarityTag rarity={card.rarity} />}
+              </div>
             </div>
+          );
+        })}
+
+      {/* MINI-HUD COMPACTO P3R (visible con Ctrl+Shift+O cuando aún no aparecen las 3 cartas en pantalla) */}
+      {cantidadCartasReconocidas < 2 && (
+        <div
+          className="pointer-events-none absolute top-4 right-4 w-[340px] bg-[#040D1E]/92 border-l-4 border-[#00E5FF] border-t border-r border-b border-[#194A94] shadow-[0_8px_28px_rgba(0,0,0,0.85)] text-white p-3 z-50"
+          style={{ backdropFilter: 'blur(8px)' }}
+        >
+          <div className="flex items-center justify-between border-b border-[#184282]/80 pb-2 mb-2">
+            <div>
+              <div className="text-[9px] font-black tracking-[0.2em] text-[#00E5FF] uppercase">
+                EAsy HUD • {modeBadgeLabel}
+              </div>
+              <div className="text-sm font-extrabold tracking-tight text-white">
+                Top Aumentos — {champDisplayName}
+              </div>
+            </div>
+            <span className="px-2 py-0.5 text-[10px] font-bold bg-[#0B1E42] border border-[#2459A8] text-[#00E5FF]">
+              Ctrl+Shift+O
+            </span>
           </div>
-        );
-      })}
+
+          {topChampionAugments.length > 0 ? (
+            <div className="space-y-1.5 max-h-[260px] overflow-y-auto pr-0.5">
+              {topChampionAugments.map((aug, idx) => (
+                <div
+                  key={aug.id || idx}
+                  className="flex items-center justify-between px-2 py-1.5 bg-[#071633]/85 border border-[#143770]/70"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <TierShield tier={(aug.tier || 'B') as TierBadge} />
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-white truncate">
+                        {aug.nameEs || aug.name}
+                      </div>
+                      <div className="flex items-center gap-1.5 mt-0.5">
+                        {aug.rarity && <RarityTag rarity={aug.rarity} />}
+                        {typeof aug.winRate === 'number' && aug.winRate > 0 ? (
+                          <span className="text-[10px] font-bold text-[#00E5FF]">
+                            Score OP.GG: {aug.winRate.toFixed(1)}
+                          </span>
+                        ) : (
+                          <span className="text-[10px] text-slate-400">Catálogo meta</span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="text-xs text-slate-300 py-2">
+              {isScanning ? scanStatus : 'Esperando selección de aumentos en pantalla...'}
+            </div>
+          )}
+
+          <div className="mt-2 pt-1.5 border-t border-[#184282]/60 flex items-center justify-between text-[10px] text-slate-400">
+            <span>Ctrl+Shift+O para mostrar/ocultar</span>
+            <span className="text-[#00E5FF] font-semibold">Auto-OCR activo</span>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

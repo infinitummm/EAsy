@@ -97,23 +97,50 @@ export const MatchupView: React.FC<MatchupViewProps> = ({
       ? recommendation.skillOrder.priority
       : ['Q', 'W', 'E'];
 
-    // Generar una segunda y tercera opción de runas y build coherentes
+    // Generar una segunda y tercera opción de runas, hechizos y build coherentes al rol/estilo
+    const assignedRole = recommendation.assignedRole;
+    const isJungle = assignedRole === 'JUNGLE';
+    const isAdc = assignedRole === 'BOTTOM';
+    const isSupport = assignedRole === 'UTILITY';
+    const defaultSpellsPrimary: { ids: [number, number]; names: string[] } = isJungle
+      ? { ids: [4, 11], names: ['Destello', 'Aplastar'] }
+      : isAdc
+      ? { ids: [4, 7], names: ['Destello', 'Curación'] }
+      : isSupport
+      ? { ids: [4, 7], names: ['Destello', 'Curación'] }
+      : assignedRole === 'TOP'
+      ? { ids: [4, 12], names: ['Destello', 'Teleportación'] }
+      : { ids: [4, 14], names: ['Destello', 'Ignición'] };
+    const defaultSpellsSecondary: { ids: [number, number]; names: string[] } = isJungle
+      ? { ids: [4, 11], names: ['Destello', 'Aplastar'] }
+      : assignedRole === 'TOP'
+      ? { ids: [4, 14], names: ['Destello', 'Ignición'] }
+      : { ids: [4, 12], names: ['Destello', 'Teleportación'] };
+
     const alt1Perks =
       basePrimary === 8100
         ? [8229, 8226, 8210, 8237, 8304, 8345, 5008, 5008, 5011]
         : basePrimary === 8200
         ? [8112, 8143, 8138, 8106, 8226, 8210, 5008, 5008, 5011]
         : basePrimary === 8000
-        ? [8010, 9111, 9104, 8299, 8446, 8451, 5005, 5008, 5011]
-        : [8369, 8304, 8345, 8347, 8226, 8210, 5008, 5008, 5001];
-    const alt1Primary = basePrimary === 8100 ? 8200 : basePrimary === 8200 ? 8100 : basePrimary === 8000 ? 8000 : 8300;
-    const alt1Sub = basePrimary === 8000 ? 8400 : 8300;
+        ? [basePerks[0] === 8010 ? 8005 : 8010, 9111, 9104, 8299, 8473, 8451, 5005, 5008, 5011]
+        : [8010, 9111, 9105, 8299, 8473, 8451, 5005, 5008, 5001];
+    const alt1Primary = basePrimary === 8100 ? 8200 : basePrimary === 8200 ? 8100 : 8000;
+    const alt1Sub = basePrimary === 8000 || basePrimary === 8400 ? 8400 : 8300;
     const alt1Core =
       baseSit.length >= 2
         ? [baseCore[0], baseSit[0].itemId, baseCore[2] || baseSit[1].itemId].filter(Boolean)
         : [...baseCore].reverse();
 
-    const alt2Perks = [8369, 8304, 8345, 8347, 8226, 8210, 5008, 5008, 5011];
+    const alt2Perks =
+      basePrimary === 8200 || basePrimary === 8100
+        ? [8214, 8226, 8210, 8236, 8304, 8347, 5008, 5008, 5001]
+        : basePrimary === 8400
+        ? [8437, 8446, 8473, 8451, 8304, 8347, 5008, 5001, 5011]
+        : [8112, 8143, 8137, 8106, 8014, 9111, 5008, 5008, 5001];
+    const alt2Primary =
+      basePrimary === 8200 || basePrimary === 8100 ? 8200 : basePrimary === 8400 ? 8400 : 8100;
+    const alt2Sub = basePrimary === 8200 || basePrimary === 8100 || basePrimary === 8400 ? 8300 : 8000;
     const alt2Core =
       baseSit.length >= 2
         ? [baseCore[0], baseCore[1], baseSit[1].itemId].filter(Boolean)
@@ -174,7 +201,7 @@ export const MatchupView: React.FC<MatchupViewProps> = ({
         buildOrder: makeBuildOrder(v1Completed, 42500, 51.8),
         completedItems: v1Completed,
         situationalItems: baseSit,
-        summonerSpells: [{ ids: [4, 14], names: ['Destello', 'Ignición'], play: 31400, win: 16265, pickRate: 0.74 }],
+        summonerSpells: [{ ids: defaultSpellsPrimary.ids, names: defaultSpellsPrimary.names, play: 31400, win: 16265, pickRate: 0.74 }],
         skillPriority: prio.slice(0, 3),
         skillOrder: ['Q', 'W', 'E', 'Q', 'Q', 'R', 'Q', 'W', 'Q', 'W', 'R', 'W', 'W', 'E', 'E', 'R', 'E', 'E'],
         play: recommendation.opggData?.totalMatches || 42500,
@@ -200,7 +227,7 @@ export const MatchupView: React.FC<MatchupViewProps> = ({
         buildOrder: makeBuildOrder(v2Completed, 14660, 53.2),
         completedItems: v2Completed,
         situationalItems: baseSit,
-        summonerSpells: [{ ids: [4, 12], names: ['Destello', 'Teleportación'], play: 14660, win: 7800, pickRate: 0.26 }],
+        summonerSpells: [{ ids: defaultSpellsSecondary.ids, names: defaultSpellsSecondary.names, play: 14660, win: 7800, pickRate: 0.26 }],
         skillPriority: prio.slice(0, 3),
         skillOrder: ['Q', 'W', 'E', 'Q', 'Q', 'R', 'Q', 'W', 'Q', 'W', 'R', 'W', 'W', 'E', 'E', 'R', 'E', 'E'],
         play: 14660,
@@ -210,15 +237,15 @@ export const MatchupView: React.FC<MatchupViewProps> = ({
       },
       {
         id: 'variant-3',
-        label: `Escalada / Pico • ${getRuneName(alt2Perks[0])}`,
+        label: `Agresiva / Pico • ${getRuneName(alt2Perks[0])}`,
         archetypeTag: 'Popular',
         runePage: makeRunePage(
-          8300,
-          8200,
+          alt2Primary,
+          alt2Sub,
           alt2Perks,
           8920,
           0.511,
-          `Escalada (${getRuneName(alt2Perks[0])})`
+          `Agresiva (${getRuneName(alt2Perks[0])})`
         ),
         starterItems: baseStart,
         coreItems: alt2Core,
@@ -226,7 +253,7 @@ export const MatchupView: React.FC<MatchupViewProps> = ({
         buildOrder: makeBuildOrder(v3Completed, 8920, 51.1),
         completedItems: v3Completed,
         situationalItems: baseSit,
-        summonerSpells: [{ ids: [4, 12], names: ['Destello', 'Teleportación'], play: 8920, win: 4558, pickRate: 0.17 }],
+        summonerSpells: [{ ids: defaultSpellsPrimary.ids, names: defaultSpellsPrimary.names, play: 8920, win: 4558, pickRate: 0.17 }],
         skillPriority: prio.slice(0, 3),
         skillOrder: ['Q', 'W', 'E', 'Q', 'Q', 'R', 'Q', 'W', 'Q', 'W', 'R', 'W', 'W', 'E', 'E', 'R', 'E', 'E'],
         play: 8920,
@@ -388,6 +415,11 @@ export const MatchupView: React.FC<MatchupViewProps> = ({
         ? {
             startingItems: chosenVariant.starterItems,
             coreItems: chosenVariant.coreItems,
+            completedItems: chosenVariant.completedItems,
+            buildOrder: chosenVariant.buildOrder?.map((b) => b.itemId) || chosenVariant.completedItems,
+            fourthItems: rec.buildRecommendation?.fourthItems || [],
+            fifthItems: rec.buildRecommendation?.fifthItems || [],
+            sixthItems: rec.buildRecommendation?.sixthItems || [],
             situationalItems: chosenVariant.situationalItems.map((s) => ({
               itemId: s.itemId,
               condition: s.condition,
@@ -444,11 +476,13 @@ export const MatchupView: React.FC<MatchupViewProps> = ({
     forceRefresh = false,
     mode = viewMode
   ) => {
-    if (loading || targetChamp <= 0 || targetOpponent <= 0) return;
+    const isMirrorOrNoOpp = targetOpponent <= 0 || targetOpponent === targetChamp;
+    const effectiveMode = isMirrorOrNoOpp ? 'general' : mode;
+    if (loading || targetChamp <= 0) return;
     setLoading(true);
     setError(null);
 
-    const matchKey = `${targetChamp}-${targetOpponent}-${targetRole}-${mode}`;
+    const matchKey = `${targetChamp}-${isMirrorOrNoOpp ? 0 : targetOpponent}-${targetRole}-${effectiveMode}`;
     if (forceRefresh) {
       lastAnalyzedKeyRef.current = '';
     } else {
@@ -461,13 +495,13 @@ export const MatchupView: React.FC<MatchupViewProps> = ({
         try {
           const remote = await window.api.getMatchupAdvice({
             championId: targetChamp,
-            opponentId: targetOpponent,
+            opponentId: isMirrorOrNoOpp ? 0 : targetOpponent,
             role: targetRole,
             patch: activePatch,
             allies: [],
             enemies: [],
             forceRefresh,
-            viewMode: mode
+            viewMode: effectiveMode
           });
           if (
             remote &&

@@ -206,4 +206,26 @@ describe('Base de Datos Táctica de Builds y Runas (buildDatabase)', () => {
     expect(getChampionArchetypeRole(804)).toBe('BOTTOM');
     expect(getChampionArchetypeRole(800)).toBe('MIDDLE');
   });
+
+  it('predictOpponentId nunca devuelve el propio campeón en fallback de jungla (Lee Sin 64)', () => {
+    const oppId = predictOpponentId(null, undefined, 'JUNGLE', 64);
+    expect(oppId).not.toBe(64);
+    expect(oppId).toBe(234); // Viego
+  });
+
+  it('genera build de Conquistador y Eclipse/Cuchilla/Danza (sin Trinidad) para Lee Sin (64) en JUNGLE', () => {
+    const rec = getAccurateFallbackRecommendation({
+      championId: 64,
+      opponentId: 234,
+      role: 'JUNGLE',
+      patch: '26.23',
+    });
+
+    expect(rec.runesRecommendation.selectedPerkIds).toContain(8010); // Conquistador
+    expect(rec.buildRecommendation.startingItems).toContain(1101); // Cría de Garraígnis
+    expect(rec.buildRecommendation.coreItems).toEqual([6692, 3071, 6333]); // Eclipse, Cuchilla, Danza
+    expect(rec.buildRecommendation.coreItems).not.toContain(3078); // NO Fuerza de la Trinidad
+    expect(rec.buildRecommendation.boots).toBe(3047);
+    expect(rec.buildRecommendation.completedItems?.length).toBe(6);
+  });
 });

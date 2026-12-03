@@ -12,6 +12,7 @@
 import type { IDatabaseService } from '../../shared/contracts';
 import type { Role, OpGgMatchupData, OpGgRunePage, OpGgBuildVariant, MetaLaneChampion, GeminiMatchupRecommendation } from '../../shared/types';
 import { getChampionById, ALL_CHAMPIONS } from '../../shared/champions';
+import { getAccurateFallbackRecommendation } from '../../shared/buildDatabase';
 
 export interface IDataDragonTranslator {
   getPatchVersion(): string;
@@ -157,9 +158,17 @@ export function selectOptimalOption<T extends { play: number; win: number; pickR
   if (!options || options.length === 0) return undefined;
   if (options.length === 1) return options[0];
 
-  const minPlays = totalMatches >= 1000 ? 50 : Math.max(10, Math.round(totalMatches * 0.05));
-  const eligible = options.filter((o) => o.play >= minPlays);
-  const candidates = eligible.length > 0 ? eligible : options;
+  const minStrict = totalMatches >= 5000
+    ? Math.max(80, Math.round(totalMatches * 0.015))
+    : totalMatches >= 1000
+    ? 50
+    : Math.max(10, Math.round(totalMatches * 0.05));
+
+  const strictEligible = options.filter((o) => o.play >= minStrict);
+  const mediumEligible = strictEligible.length > 0
+    ? strictEligible
+    : options.filter((o) => o.play >= Math.min(30, minStrict));
+  const candidates = mediumEligible.length > 0 ? mediumEligible : options;
 
   return [...candidates].sort((a, b) => {
     const winrateA = a.play > 0 ? a.win / a.play : 0;
@@ -171,14 +180,31 @@ export function selectOptimalOption<T extends { play: number; win: number; pickR
   })[0];
 }
 
-/** Campeones de referencia por posición cuando no hay rival */
-const RIVALES_REFERENCIA: Record<Role, string> = {
-  TOP: 'Aatrox',
-  JUNGLE: 'LeeSin',
-  MIDDLE: 'Ahri',
-  BOTTOM: 'Caitlyn',
-  UTILITY: 'Thresh',
-  FILL: 'Caitlyn',
+export function sortOptionsByOptimal<T extends { play: number; win: number; pickRate: number }>(
+  options: T[],
+  totalMatches: number
+): T[] {
+  if (!options || options.length <= 1) return options ? [...options] : [];
+  const remaining = [...options];
+  const ordered: T[] = [];
+  while (remaining.length > 0) {
+    const picked = selectOptimalOption(remaining, totalMatches) || remaining[0];
+    ordered.push(picked);
+    const idx = remaining.indexOf(picked);
+    if (idx >= 0) remaining.splice(idx, 1);
+    else break;
+  }
+  return ordered;
+}
+
+/** Campeones de referencia por posición cuando no hay rival (con suplente para evitar espejos) */
+const RIVALES_REFERENCIA: Record<Role, string[]> = {
+  TOP: ['Aatrox', 'Darius', 'Jax'],
+  JUNGLE: ['Viego', 'LeeSin', 'JarvanIV'],
+  MIDDLE: ['Ahri', 'Orianna', 'Viktor'],
+  BOTTOM: ['Caitlyn', 'Jinx', 'Ashe'],
+  UTILITY: ['Thresh', 'Nami', 'Leona'],
+  FILL: ['Caitlyn', 'Ashe'],
 };
 
 export class OpGgClient {
@@ -234,12 +260,12 @@ export class OpGgClient {
   ): string {
     const normPatch = this.resolverParche(patch).split('.').slice(0, 2).join('.');
     const pos = roleToOpGgPosition(role);
-    return `opgg:general:${championId}:${pos}:${elo}:${normPatch}`;
+    return `opgg:v2:general:${championId}:${pos}:${elo}:${normPatch}`;
   }
 
   /**
    * Clave para matchup directo (la herramienta no soporta tier, por lo que NO se incluye en la clave):
-   * `opgg:matchup:{campeón}:{posición}:{rival}:{parche}`
+   * `opgg:v2:matchup:{campeón}:{posición}:{rival}:{parche}`
    */
   public construirClaveMatchup(
     championId: number,
@@ -249,7 +275,7 @@ export class OpGgClient {
   ): string {
     const normPatch = this.resolverParche(patch).split('.').slice(0, 2).join('.');
     const pos = roleToOpGgPosition(role);
-    return `opgg:matchup:${championId}:${pos}:${opponentId}:${normPatch}`;
+    return `opgg:v2:matchup:${championId}:${pos}:${opponentId}:${normPatch}`;
   }
 
   /** Clave de compatibilidad para código existente */
@@ -322,8 +348,9 @@ export class OpGgClient {
         'data.summoner_spells',
         'data.skills',
         'data.skill_masteries',
-        'data.weak_counters',
-        'data.strong_counters',
+        'data.summary.positions[].{name,stats,counters}',
+        'data.weak_counters[].{champion_id,champion_name,counter_win_rate,my_win_rate,play,win,win_rate}',
+        'data.strong_counters[].{champion_id,champion_name,play,win,win_rate}',
       ],
     });
 
@@ -372,9 +399,10 @@ export class OpGgClient {
     const patch = this.resolverParche(params.patch);
     const elo = params.elo || 'emerald_plus';
 
-    // Si no hay rival, delegar directamente a la build general
-    if (!opponentId || opponentId <= 0) {
-      return await this.getChampionAnalysis({ championId, role, elo, patch, forceRefresh });
+    // Si no hay rival o es matchup espejo (mismo campeón en blind/predicción), delegar a build general + variantes reales
+    if (!opponentId || opponentId <= 0 || opponentId === championId) {
+      const base = await this.getChampionAnalysis({ championId, role, elo, patch, forceRefresh });
+      return await this.enrichGeneralWithMultiBuilds(base);
     }
 
     const cacheKey = this.construirClaveMatchup(championId, role, opponentId, patch);
@@ -428,15 +456,62 @@ export class OpGgClient {
       'Matchup: todos los rangos'
     );
 
-    // Si la muestra es reducida (< 200 partidas), complementar con la build general
-    if (isSampleLow) {
+    const hasEmptyCoreOrRunes =
+      matchupData.runes.length === 0 ||
+      matchupData.coreItems.length === 0 ||
+      matchupData.boots.length === 0 ||
+      matchupData.starterItems.length === 0;
+
+    // Si la muestra es reducida (< 200 partidas) o faltan secciones en el matchup directo, complementar con la build general
+    if (isSampleLow || hasEmptyCoreOrRunes) {
       matchupData.isGeneralBuildFallback = true;
-      matchupData.sampleSizeWarning = `Muestra reducida (${matchupData.totalMatches} < ${this.minSampleThreshold} partidas vs ${oppChampName}). Se recomienda build general en Esmeralda+.`;
+      matchupData.sampleSizeWarning = hasEmptyCoreOrRunes
+        ? `Datos directos incompletos vs ${oppChampName}. Completando con meta oficial en Esmeralda+.`
+        : `Muestra reducida (${matchupData.totalMatches} < ${this.minSampleThreshold} partidas vs ${oppChampName}). Se recomienda build general en Esmeralda+.`;
       try {
         const generalData = await this.getChampionAnalysis({ championId, role, elo, patch, forceRefresh });
-        matchupData.fourthItems = generalData.fourthItems;
-        matchupData.fifthItems = generalData.fifthItems;
-        matchupData.sixthItems = generalData.sixthItems;
+        const veryLowSample = matchupPlays < 30;
+        if (generalData.runes.length > 0 && (matchupData.runes.length === 0 || veryLowSample)) {
+          matchupData.runes = generalData.runes;
+        }
+        if (generalData.coreItems.length > 0 && (matchupData.coreItems.length === 0 || veryLowSample)) {
+          matchupData.coreItems = generalData.coreItems;
+        }
+        if (generalData.boots.length > 0 && (matchupData.boots.length === 0 || veryLowSample)) {
+          matchupData.boots = generalData.boots;
+        }
+        if (generalData.starterItems.length > 0 && (matchupData.starterItems.length === 0 || veryLowSample)) {
+          matchupData.starterItems = generalData.starterItems;
+        }
+        if (generalData.summonerSpells.length > 0 && matchupData.summonerSpells.length === 0) {
+          matchupData.summonerSpells = generalData.summonerSpells;
+        }
+        if (generalData.fourthItems?.length) matchupData.fourthItems = generalData.fourthItems;
+        if (generalData.fifthItems?.length) matchupData.fifthItems = generalData.fifthItems;
+        if (generalData.sixthItems?.length) matchupData.sixthItems = generalData.sixthItems;
+        if (generalData.lastItems?.length && !matchupData.lastItems?.length) {
+          matchupData.lastItems = generalData.lastItems;
+        }
+        if (matchupData.totalMatches === 0 && generalData.totalMatches > 0) {
+          matchupData.totalMatches = generalData.totalMatches;
+        }
+        if (hasEmptyCoreOrRunes || veryLowSample) {
+          matchupData.buildVariants = this.construirVariantesDeBuild({
+            runes: matchupData.runes,
+            starterItems: matchupData.starterItems,
+            boots: matchupData.boots,
+            coreItems: matchupData.coreItems,
+            fourthItems: matchupData.fourthItems || [],
+            fifthItems: matchupData.fifthItems || [],
+            sixthItems: matchupData.sixthItems || [],
+            lastItems: matchupData.lastItems || [],
+            summonerSpells: matchupData.summonerSpells,
+            skillPriority: matchupData.skillPriority,
+            skillOrder: matchupData.skillOrder,
+            position: matchupData.position,
+            totalMatches: matchupData.totalMatches,
+          });
+        }
       } catch (e) {
         registrarLog(`[OpGgClient] No se pudo complementar con build general: ${e}`);
       }
@@ -504,29 +579,93 @@ export class OpGgClient {
     const bestBoots = selectOptimalOption(matchupData.boots, matchupData.totalMatches) || matchupData.boots[0];
     const bestStarter = selectOptimalOption(matchupData.starterItems, matchupData.totalMatches) || matchupData.starterItems[0];
 
+    // Fallback táctico específico del campeón/rol si OP.GG devolvió datos incompletos
+    const roleFallback = getAccurateFallbackRecommendation({
+      championId: matchupData.myChampionId,
+      opponentId: matchupData.opponentChampionId || 0,
+      role,
+      patch,
+    });
+
     // Ítems iniciales: soporte asegura Atlas Mundial (3865)
-    let starterIds = bestStarter?.ids || [1055, 2003];
+    let starterIds = bestStarter?.ids?.length ? bestStarter.ids : roleFallback.buildRecommendation.startingItems;
     if (role === 'UTILITY' && !starterIds.includes(3865)) {
       starterIds = [3865, 2003];
     }
 
-    // Ítems situacionales / 4° a 6°
+    const coreIds = bestCore?.ids?.length ? bestCore.ids : roleFallback.buildRecommendation.coreItems;
+    const bootsId = bestBoots?.ids?.[0] || roleFallback.buildRecommendation.boots || 3047;
+
+    // Rankear y deduplicar todas las opciones de 4°, 5°, 6° y last_items sin colapsar todo a [0]
+    const rankGroupUnique = (group?: Array<{ ids: number[]; play: number; win: number; pickRate: number }>): number[] => {
+      if (!group || group.length === 0) return [];
+      const slotTotal = group.reduce((acc, g) => acc + (g.play || 0), 0);
+      const ranked = sortOptionsByOptimal(group, Math.max(100, slotTotal));
+      const ids: number[] = [];
+      for (const entry of ranked) {
+        const id = entry.ids?.[0];
+        if (id && id > 0 && !ids.includes(id)) {
+          ids.push(id);
+        }
+      }
+      return ids;
+    };
+
+    const rankedFourth = rankGroupUnique(matchupData.fourthItems);
+    const rankedFifth = rankGroupUnique(matchupData.fifthItems);
+    const rankedSixth = rankGroupUnique(matchupData.sixthItems);
+    const rankedLast = rankGroupUnique(matchupData.lastItems);
+
     const situationalItems: Array<{ itemId: number; condition: string }> = [];
-    if (matchupData.fourthItems?.[0]?.ids?.[0]) {
-      situationalItems.push({ itemId: matchupData.fourthItems[0].ids[0], condition: '4° objeto prioritario según estadísticas' });
+    const seenSit = new Set<number>();
+    const addSitItem = (itemId: number, condition: string) => {
+      if (!itemId || itemId <= 0 || seenSit.has(itemId)) return;
+      seenSit.add(itemId);
+      situationalItems.push({ itemId, condition });
+    };
+
+    // Priorizar el mejor 4°/5°/6° distinto al core antes de listar alternativas
+    for (const id of rankedFourth) {
+      if (!coreIds.includes(id)) {
+        addSitItem(id, '4° objeto de mayor winrate según estadísticas OP.GG');
+      }
     }
-    if (matchupData.fifthItems?.[0]?.ids?.[0]) {
-      situationalItems.push({ itemId: matchupData.fifthItems[0].ids[0], condition: '5° objeto para juego medio/tardío' });
+    for (const id of rankedFifth) {
+      if (!coreIds.includes(id)) {
+        addSitItem(id, '5° objeto para escalado en juego medio/tardío');
+      }
     }
-    if (matchupData.sixthItems?.[0]?.ids?.[0]) {
-      situationalItems.push({ itemId: matchupData.sixthItems[0].ids[0], condition: '6° objeto de cierre' });
+    for (const id of rankedSixth) {
+      if (!coreIds.includes(id)) {
+        addSitItem(id, '6° objeto de cierre competitivo');
+      }
     }
-    if (situationalItems.length === 0) {
-      situationalItems.push(
-        { itemId: 3026, condition: 'Ángel Guardián frente a daño explosivo AD' },
-        { itemId: 3156, condition: 'Fauces de Malmortius frente a burst mágico AP' }
-      );
+    for (const id of rankedLast) {
+      if (!coreIds.includes(id)) {
+        addSitItem(id, this.obtenerCondicionSituacional(id));
+      }
     }
+    if (situationalItems.length < 3) {
+      for (const fallbackSit of roleFallback.buildRecommendation.situationalItems) {
+        if (!coreIds.includes(fallbackSit.itemId)) {
+          addSitItem(fallbackSit.itemId, fallbackSit.condition);
+        }
+        if (situationalItems.length >= 6) break;
+      }
+    }
+    const finalSituational = situationalItems.slice(0, 6);
+
+    // Ruta completa de 6 ítems (Core 1-3 + Botas + mejores opciones 4°/5°/6° sin duplicados)
+    const completedItems: number[] = [];
+    const pushCompleted = (id?: number) => {
+      if (id && id > 0 && !completedItems.includes(id) && completedItems.length < 6) {
+        completedItems.push(id);
+      }
+    };
+    if (coreIds[0]) pushCompleted(coreIds[0]);
+    pushCompleted(bootsId);
+    for (const cid of coreIds.slice(1)) pushCompleted(cid);
+    for (const sit of finalSituational) pushCompleted(sit.itemId);
 
     const itemSetTitle = matchupData.opponentChampionId > 0 && !isGeneral
       ? `[IL] ${myChampName} vs ${oppChampName}`
@@ -537,6 +676,16 @@ export class OpGgClient {
       ? `Build general recomendada de OP.GG para ${myChampName} (${role}) en ${matchupData.eloLabel || 'Esmeralda+'}. Basada en ${totalStr} partidas del Parche ${patch}.`
       : `Guía táctica de OP.GG para ${myChampName} vs ${oppChampName} (${matchupData.eloLabel || 'todos los rangos'}). Basada en ${totalStr} partidas del Parche ${patch}.`;
 
+    const primaryStyleId = bestRune?.primaryPageId || roleFallback.runesRecommendation.primaryStyleId;
+    const subStyleId = bestRune?.secondaryPageId || roleFallback.runesRecommendation.subStyleId;
+    const selectedPerkIds = bestRune
+      ? [
+          ...(bestRune.primaryRuneIds.length ? bestRune.primaryRuneIds : roleFallback.runesRecommendation.selectedPerkIds.slice(0, 4)),
+          ...(bestRune.secondaryRuneIds.length ? bestRune.secondaryRuneIds : roleFallback.runesRecommendation.selectedPerkIds.slice(4, 6)),
+          ...(bestRune.statModIds.length ? bestRune.statModIds : roleFallback.runesRecommendation.selectedPerkIds.slice(6, 9)),
+        ]
+      : roleFallback.runesRecommendation.selectedPerkIds;
+
     return {
       championId: matchupData.myChampionId,
       opponentChampionId: matchupData.opponentChampionId,
@@ -545,23 +694,22 @@ export class OpGgClient {
       difficultyRating: 5,
       matchupSummary: summary,
       runesRecommendation: {
-        primaryStyleId: bestRune?.primaryPageId || 8000,
-        subStyleId: bestRune?.secondaryPageId || 8300,
-        selectedPerkIds: [
-          ...(bestRune?.primaryRuneIds || [8005, 9111, 9104, 8014]),
-          ...(bestRune?.secondaryRuneIds || [8304, 8347]),
-          ...(bestRune?.statModIds || [5008, 5008, 5011]),
-        ],
-        rationale: `Configuración competitiva seleccionada por tasa de victoria (${((bestRune?.win || 0) / (bestRune?.play || 1) * 100).toFixed(1)}% WR en ${bestRune?.play || 0} partidas).`,
+        primaryStyleId,
+        subStyleId,
+        selectedPerkIds,
+        rationale: bestRune
+          ? `Configuración competitiva seleccionada por tasa de victoria (${((bestRune.win || 0) / (bestRune.play || 1) * 100).toFixed(1)}% WR en ${bestRune.play || 0} partidas).`
+          : roleFallback.runesRecommendation.rationale,
       },
       buildRecommendation: {
         startingItems: starterIds,
-        boots: bestBoots?.ids?.[0] || 3006,
-        coreItems: bestCore?.ids || [3078, 3053, 3156],
-        situationalItems,
-        fourthItems: matchupData.fourthItems?.map((x) => x.ids[0]).filter(Boolean),
-        fifthItems: matchupData.fifthItems?.map((x) => x.ids[0]).filter(Boolean),
-        sixthItems: matchupData.sixthItems?.map((x) => x.ids[0]).filter(Boolean),
+        boots: bootsId,
+        coreItems: coreIds,
+        completedItems,
+        situationalItems: finalSituational,
+        fourthItems: rankedFourth,
+        fifthItems: rankedFifth,
+        sixthItems: rankedSixth,
         itemSetTitle,
         rationale: `Núcleo de objetos con mayor efectividad en ${matchupData.totalMatches.toLocaleString()} partidas del parche.`,
       },
@@ -804,10 +952,14 @@ export class OpGgClient {
       0;
 
     // 9. Counters
-    const counters = (data.summary?.positions?.[0]?.counters || data.weak_counters || []).map((cnt: any) => ({
+    const rawCounters =
+      (data.summary?.positions?.[0]?.counters?.length ? data.summary.positions[0].counters : null) ||
+      (Array.isArray(data.weak_counters) ? data.weak_counters : null) ||
+      [];
+    const counters = rawCounters.map((cnt: any) => ({
       championId: cnt.champion_id,
       championName: cnt.champion_name,
-      winRate: cnt.win_rate || (cnt.play ? cnt.win / cnt.play : 0.5),
+      winRate: cnt.win_rate || cnt.my_win_rate || (cnt.play ? cnt.win / cnt.play : 0.5),
       play: cnt.play || 0,
     }));
 
@@ -916,7 +1068,12 @@ export class OpGgClient {
       totalMatches,
     } = params;
 
-    const baseRune: OpGgRunePage = runes[0] || {
+    const rankedRunes = sortOptionsByOptimal(runes, totalMatches);
+    const rankedCores = sortOptionsByOptimal(coreItems, totalMatches);
+    const rankedBoots = sortOptionsByOptimal(boots, totalMatches);
+    const rankedStarters = sortOptionsByOptimal(starterItems, totalMatches);
+
+    const baseRune: OpGgRunePage = rankedRunes[0] || {
       id: 8005,
       primaryPageId: 8000,
       primaryPageName: 'Precisión',
@@ -934,7 +1091,7 @@ export class OpGgClient {
     };
 
     // Garantizar al menos 3 páginas de runas distintas para que el usuario siempre pueda elegir en la UI
-    const candidateRunes: OpGgRunePage[] = [...runes];
+    const candidateRunes: OpGgRunePage[] = [...rankedRunes];
     if (candidateRunes.length < 3) {
       const altRunes = this.generarRunasAlternativasCoherentes(baseRune);
       for (const alt of altRunes) {
@@ -943,7 +1100,7 @@ export class OpGgClient {
       }
     }
 
-    // Pool de objetos situacionales / cierre reales del campeón
+    // Pool de objetos situacionales / cierre reales del campeón ordenados por winrate por ranura
     const poolSituacionales: Array<{ id: number; play: number; win: number }> = [];
     const seenPool = new Set<number>();
     const addPoolItem = (id: number, play: number, win: number) => {
@@ -954,11 +1111,12 @@ export class OpGgClient {
       poolSituacionales.push({ id, play: play || 500, win: win || 265 });
     };
 
-    for (const c of coreItems) {
+    for (const c of rankedCores) {
       for (const id of c.ids) addPoolItem(id, c.play, c.win);
     }
     for (const g of [fourthItems, fifthItems, sixthItems, lastItems]) {
-      for (const item of g) {
+      const slotTotal = g.reduce((acc, x) => acc + (x.play || 0), 0);
+      for (const item of sortOptionsByOptimal(g, Math.max(100, slotTotal))) {
         if (item.ids?.[0]) addPoolItem(item.ids[0], item.play, item.win);
       }
     }
@@ -984,13 +1142,29 @@ export class OpGgClient {
     const variants: OpGgBuildVariant[] = [];
     const maxVariants = Math.min(4, Math.max(3, candidateRunes.length));
 
+    const fallbackSpellsByRole = (): Array<{ ids: [number, number]; names: string[]; play: number; win: number; pickRate: number }> => {
+      if (position === 'JUNGLE') {
+        return [{ ids: [4, 11], names: ['Destello', 'Aplastar'], play: 1000, win: 515, pickRate: 0.95 }];
+      }
+      if (position === 'BOTTOM') {
+        return [{ ids: [4, 7], names: ['Destello', 'Curación'], play: 1000, win: 515, pickRate: 0.7 }];
+      }
+      if (position === 'TOP') {
+        return [{ ids: [4, 12], names: ['Destello', 'Teleportación'], play: 1000, win: 515, pickRate: 0.7 }];
+      }
+      if (position === 'UTILITY') {
+        return [{ ids: [4, 7], names: ['Destello', 'Curación'], play: 1000, win: 515, pickRate: 0.65 }];
+      }
+      return [{ ids: [4, 14], names: ['Destello', 'Ignición'], play: 1000, win: 515, pickRate: 0.7 }];
+    };
+
     for (let idx = 0; idx < maxVariants; idx++) {
       const rune = candidateRunes[idx] || baseRune;
       const keystoneName = rune.primaryRuneNames?.[0] || this.traducirRuna(rune.primaryRuneIds?.[0] || 8005);
       const arq = arquetipos[idx] || { tag: 'Variante', suffix: `Opción #${idx + 1}` };
 
       // Seleccionar core items distintos por variante cuando existan en OP.GG
-      const coreEntry = coreItems[idx] || coreItems[0] || {
+      const coreEntry = rankedCores[idx] || rankedCores[0] || {
         ids: poolSituacionales.slice(0, 3).map((x) => x.id),
         play: rune.play || 1000,
         win: rune.win || 515,
@@ -998,8 +1172,8 @@ export class OpGgClient {
       };
 
       // Si solo había 1 core_items en OP.GG pero estamos en la variante 2 o 3, rotar el 2º/3º objeto con las mejores opciones de 4º/5º objeto
-      let variantCoreIds = [...(coreEntry.ids || [3078, 3053, 3156])];
-      if (idx > 0 && coreItems.length <= idx && poolSituacionales.length >= 4) {
+      let variantCoreIds = [...(coreEntry.ids?.length ? coreEntry.ids : poolSituacionales.slice(0, 3).map((x) => x.id))];
+      if (idx > 0 && rankedCores.length <= idx && poolSituacionales.length >= 4) {
         const extraCandidates = poolSituacionales
           .map((p) => p.id)
           .filter((id) => !variantCoreIds.slice(0, 2).includes(id));
@@ -1013,12 +1187,12 @@ export class OpGgClient {
       }
 
       // Seleccionar botas acordes a la variante
-      const bootEntry = boots[idx] || boots[0] || { ids: [3006], play: 1000, win: 515, pickRate: 0.6 };
-      const bootId = bootEntry.ids?.[0] || 3006;
+      const bootEntry = rankedBoots[idx] || rankedBoots[0] || { ids: [position === 'JUNGLE' ? 3047 : 3006], play: 1000, win: 515, pickRate: 0.6 };
+      const bootId = bootEntry.ids?.[0] || (position === 'JUNGLE' ? 3047 : 3006);
 
       // Seleccionar starter items
-      const starterEntry = starterItems[Math.min(idx, starterItems.length - 1)] || starterItems[0];
-      let starterIds = starterEntry?.ids || (position === 'UTILITY' ? [3865, 2003] : [1055, 2003]);
+      const starterEntry = rankedStarters[Math.min(idx, rankedStarters.length - 1)] || rankedStarters[0];
+      let starterIds = starterEntry?.ids || (position === 'UTILITY' ? [3865, 2003] : position === 'JUNGLE' ? [1101, 2003] : [1055, 2003]);
       if (position === 'UTILITY' && !starterIds.includes(3865)) {
         starterIds = [3865, 2003];
       }
@@ -1033,7 +1207,6 @@ export class OpGgClient {
       if (variantCoreIds[0]) pushUnique(variantCoreIds[0]);
       pushUnique(bootId);
       for (const cid of variantCoreIds.slice(1)) pushUnique(cid);
-      // Rotar el orden de los ítems de cierre según la variante para que la build final se adapte a las runas
       const rotatedPool = [
         ...poolSituacionales.slice(idx),
         ...poolSituacionales.slice(0, idx),
@@ -1084,9 +1257,7 @@ export class OpGgClient {
         buildOrder,
         completedItems: completedSet,
         situationalItems: situationalList,
-        summonerSpells: summonerSpells.length > 0 ? summonerSpells : [
-          { ids: [4, 14], names: ['Destello', 'Ignición'], play: playCount, win: winCount, pickRate: 0.7 },
-        ],
+        summonerSpells: summonerSpells.length > 0 ? summonerSpells : fallbackSpellsByRole(),
         skillPriority,
         skillOrder,
         play: playCount,
@@ -1300,12 +1471,22 @@ export class OpGgClient {
       return generalData;
     }
     try {
-      const refRivalName = RIVALES_REFERENCIA[generalData.position] || 'Ahri';
-      const refRival = ALL_CHAMPIONS.find(
-        (c) => c.key.toLowerCase() === refRivalName.toLowerCase() || c.name.toLowerCase() === refRivalName.toLowerCase()
-      );
-      const refRivalId = generalData.counters?.[0]?.championId || refRival?.id || 103;
-      if (refRivalId === generalData.myChampionId) return generalData;
+      const refCandidates = RIVALES_REFERENCIA[generalData.position] || ['Ahri', 'Orianna'];
+      let refRivalId = generalData.counters?.find((c) => c.championId > 0 && c.championId !== generalData.myChampionId)?.championId;
+      if (!refRivalId) {
+        for (const rName of refCandidates) {
+          const found = ALL_CHAMPIONS.find(
+            (c) =>
+              c.id !== generalData.myChampionId &&
+              (c.key.toLowerCase() === rName.toLowerCase() || c.name.toLowerCase() === rName.toLowerCase())
+          );
+          if (found) {
+            refRivalId = found.id;
+            break;
+          }
+        }
+      }
+      if (!refRivalId || refRivalId === generalData.myChampionId) return generalData;
 
       const detailed = await this.getLaneMatchupGuide({
         championId: generalData.myChampionId,
@@ -1555,6 +1736,9 @@ export class OpGgClient {
       }
     }
     const nombresComunes: Record<number, string> = {
+      1101: 'Cría de Garraígnis',
+      1102: 'Cría de Caminavientos',
+      1103: 'Cría de Musgopiedra',
       1055: 'Espada de Doran',
       1054: 'Escudo de Doran',
       1056: 'Anillo de Doran',

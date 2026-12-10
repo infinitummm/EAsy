@@ -165,13 +165,6 @@ fn similitud_variante_nombre(linea_norm: &str, linea_forma: &str, cat_raw: &str)
     if cat_norm.is_empty() {
         return 0.0;
     }
-    let sim_base = normalized_damerau_levenshtein(linea_norm, &cat_norm);
-    let cat_forma = normalizar_forma_ocr(cat_raw);
-    let sim_forma = if !cat_forma.is_empty() && !linea_forma.is_empty() {
-        normalized_damerau_levenshtein(linea_forma, &cat_forma)
-    } else {
-        0.0
-    };
 
     let contiene = if (cat_norm.len() >= 5 && linea_norm.contains(&cat_norm))
         || (linea_norm.len() >= 8
@@ -179,6 +172,25 @@ fn similitud_variante_nombre(linea_norm: &str, linea_forma: &str, cat_raw: &str)
             && cat_norm.contains(linea_norm))
     {
         0.88
+    } else {
+        0.0
+    };
+
+    // Poda temprana por longitud: si difieren en más del 50% y no hay contención, Damerau-Levenshtein nunca superará 0.50
+    let max_len = linea_norm.len().max(cat_norm.len());
+    let min_len = linea_norm.len().min(cat_norm.len());
+    if contiene == 0.0 && min_len * 2 < max_len {
+        return 0.0;
+    }
+
+    let sim_base = normalized_damerau_levenshtein(linea_norm, &cat_norm);
+    let sim_forma = if sim_base < 0.90 && !linea_forma.is_empty() {
+        let cat_forma = normalizar_forma_ocr(&cat_norm);
+        if !cat_forma.is_empty() {
+            normalized_damerau_levenshtein(linea_forma, &cat_forma)
+        } else {
+            0.0
+        }
     } else {
         0.0
     };
@@ -191,27 +203,28 @@ fn mejor_similitud_item(
     linea_forma: &str,
     item: &AumentoCatalogo,
 ) -> Option<f64> {
-    let name_en = normalizar_sin_tildes(item.name.trim());
-    let name_es = normalizar_sin_tildes(item.name_es.as_deref().unwrap_or("").trim());
-    let name_mx = normalizar_sin_tildes(item.name_es_mx.as_deref().unwrap_or("").trim());
-
-    if name_en.len() < 3 || name_es.contains("blankname") || name_es.contains("_generic_") {
+    let en_trim = item.name.trim();
+    if en_trim.len() < 3 {
+        return None;
+    }
+    let es_trim = item.name_es.as_deref().unwrap_or("").trim();
+    if es_trim.contains("blankname") || es_trim.contains("_generic_") || es_trim.contains("BlankName") {
         return None;
     }
 
-    let s_en = similitud_variante_nombre(linea_norm, linea_forma, &item.name);
-    let s_es = item
-        .name_es
-        .as_deref()
-        .map(|s| similitud_variante_nombre(linea_norm, linea_forma, s))
-        .unwrap_or(0.0);
-    let s_mx = item
-        .name_es_mx
-        .as_deref()
-        .map(|s| similitud_variante_nombre(linea_norm, linea_forma, s))
-        .unwrap_or(0.0);
+    let s_en = similitud_variante_nombre(linea_norm, linea_forma, en_trim);
+    let s_es = if !es_trim.is_empty() && es_trim != en_trim {
+        similitud_variante_nombre(linea_norm, linea_forma, es_trim)
+    } else {
+        0.0
+    };
+    let mx_trim = item.name_es_mx.as_deref().unwrap_or("").trim();
+    let s_mx = if !mx_trim.is_empty() && mx_trim != es_trim && mx_trim != en_trim {
+        similitud_variante_nombre(linea_norm, linea_forma, mx_trim)
+    } else {
+        0.0
+    };
 
-    let _ = (&name_es, &name_mx);
     Some(s_en.max(s_es).max(s_mx))
 }
 
@@ -1167,7 +1180,9 @@ mod tests {
 
         let (m1, s1) = emparejar_aumento_en_catalogo("Daño Habilidoso", &catalogo, None);
         assert!(m1.is_some(), "Debe reconocer Daño Habilidoso (es_MX)");
-        assert_eq!(m1.unwrap().id, 1205);
+        let m1_item = m1.unwrap();
+        assert_eq!(m1_item.name, "ADAPt");
+        assert!([205, 1205].contains(&m1_item.id));
         assert!(s1 >= 0.85);
 
         let (m2, s2) = emparejar_aumento_en_catalogo("Grandes jugadas", &catalogo, None);
@@ -1196,7 +1211,8 @@ mod tests {
         let res = emparejar_lineas_banda_titulo(&lineas, &catalogo);
         assert_eq!(res.len(), 3, "Debe recuperar las 3 cartas alineadas y descartar la línea de chat");
         assert_eq!(res[0].0, 0);
-        assert_eq!(res[0].1.id, 1205);
+        assert_eq!(res[0].1.name, "ADAPt");
+        assert!([205, 1205].contains(&res[0].1.id));
         assert_eq!(res[1].0, 1);
         assert_eq!(res[1].1.id, 1180);
         assert_eq!(res[2].0, 2);

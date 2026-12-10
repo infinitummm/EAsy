@@ -685,6 +685,7 @@ export interface AugmentInfo {
   id: number;
   name: string;
   nameEs: string;
+  nameEsMx?: string;
   key: string;
   rarity: RarityAugment;
   iconUrl: string;

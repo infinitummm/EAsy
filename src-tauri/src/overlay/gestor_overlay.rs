@@ -139,6 +139,15 @@ impl GestorOverlay {
 
     pub fn actualizar_escaneo_ocr(&self, resultado: ResultadoEscaneoAugments) {
         let mut st = self.estado.lock().unwrap();
+        let mismo_escaneo = st.cards.len() == 3
+            && st.best_card_index == resultado.best_card_index
+            && st.is_analyzing == resultado.is_analyzing
+            && st.cards.iter().zip(resultado.cards.iter()).all(|(a, b)| {
+                a.augment.as_ref().map(|x| x.id) == b.augment.as_ref().map(|x| x.id)
+            });
+        if mismo_escaneo {
+            return;
+        }
         st.cards = resultado.cards.to_vec();
         st.best_card_index = resultado.best_card_index;
         st.is_analyzing = resultado.is_analyzing;
@@ -160,55 +169,60 @@ impl GestorOverlay {
 
     fn mostrar_interno(&self, es_manual: bool) {
         self.apertura_manual.store(es_manual, Ordering::SeqCst);
-        {
+        let ya_visible = {
             let mut st = self.estado.lock().unwrap();
+            let prev = st.visible;
             st.visible = true;
-        }
+            prev
+        };
 
-        let geom = *self.ultima_geometria.lock().unwrap();
-        if let Some(w) = self.app_handle.get_webview_window("overlay") {
-            let _ = w.set_ignore_cursor_events(true);
-            let _ = w.set_always_on_top(true);
-            let _ = w.show();
+        if !ya_visible {
+            let geom = *self.ultima_geometria.lock().unwrap();
+            if let Some(w) = self.app_handle.get_webview_window("overlay") {
+                let _ = w.set_ignore_cursor_events(true);
+                let _ = w.set_always_on_top(true);
+                aplicar_proteccion_captura(&w);
+                let _ = w.show();
 
-            #[cfg(windows)]
-            {
-                if let Ok(hwnd) = w.hwnd() {
-                    unsafe {
-                        use windows::Win32::Foundation::HWND;
-                        use windows::Win32::UI::WindowsAndMessaging::{
-                            GetWindowLongPtrW, SetWindowLongPtrW, SetWindowPos, GWL_EXSTYLE,
-                            HWND_TOPMOST, SWP_NOMOVE, SWP_NOSIZE, SWP_NOACTIVATE, SWP_SHOWWINDOW,
-                            WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOPMOST, WS_EX_TRANSPARENT,
-                        };
-                        let h = HWND(hwnd.0 as _);
-                        let ex_style = GetWindowLongPtrW(h, GWL_EXSTYLE);
-                        let nuevo_ex_style = ex_style
-                            | (WS_EX_TOPMOST.0 as isize)
-                            | (WS_EX_TRANSPARENT.0 as isize)
-                            | (WS_EX_NOACTIVATE.0 as isize)
-                            | (WS_EX_LAYERED.0 as isize);
-                        let _ = SetWindowLongPtrW(h, GWL_EXSTYLE, nuevo_ex_style);
-                        if let Some((gx, gy, gw, gh)) = geom {
-                            let _ = SetWindowPos(
-                                h,
-                                HWND_TOPMOST,
-                                gx,
-                                gy,
-                                gw as i32,
-                                gh as i32,
-                                SWP_NOACTIVATE | SWP_SHOWWINDOW,
-                            );
-                        } else {
-                            let _ = SetWindowPos(
-                                h,
-                                HWND_TOPMOST,
-                                0,
-                                0,
-                                0,
-                                0,
-                                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW,
-                            );
+                #[cfg(windows)]
+                {
+                    if let Ok(hwnd) = w.hwnd() {
+                        unsafe {
+                            use windows::Win32::Foundation::HWND;
+                            use windows::Win32::UI::WindowsAndMessaging::{
+                                GetWindowLongPtrW, SetWindowLongPtrW, SetWindowPos, GWL_EXSTYLE,
+                                HWND_TOPMOST, SWP_NOMOVE, SWP_NOSIZE, SWP_NOACTIVATE, SWP_SHOWWINDOW,
+                                WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOPMOST, WS_EX_TRANSPARENT,
+                            };
+                            let h = HWND(hwnd.0 as _);
+                            let ex_style = GetWindowLongPtrW(h, GWL_EXSTYLE);
+                            let nuevo_ex_style = ex_style
+                                | (WS_EX_TOPMOST.0 as isize)
+                                | (WS_EX_TRANSPARENT.0 as isize)
+                                | (WS_EX_NOACTIVATE.0 as isize)
+                                | (WS_EX_LAYERED.0 as isize);
+                            let _ = SetWindowLongPtrW(h, GWL_EXSTYLE, nuevo_ex_style);
+                            if let Some((gx, gy, gw, gh)) = geom {
+                                let _ = SetWindowPos(
+                                    h,
+                                    HWND_TOPMOST,
+                                    gx,
+                                    gy,
+                                    gw as i32,
+                                    gh as i32,
+                                    SWP_NOACTIVATE | SWP_SHOWWINDOW,
+                                );
+                            } else {
+                                let _ = SetWindowPos(
+                                    h,
+                                    HWND_TOPMOST,
+                                    0,
+                                    0,
+                                    0,
+                                    0,
+                                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW,
+                                );
+                            }
                         }
                     }
                 }
@@ -271,6 +285,22 @@ impl GestorOverlay {
         } else {
             self.show();
             true
+        }
+    }
+}
+
+/// Excluye el overlay de cualquier captura de pantalla (`xcap` / BitBlt) usando `WDA_EXCLUDEFROMCAPTURE`
+/// para evitar el bucle de auto-captura que provoca parpadeo. Nunca usa `WDA_MONITOR`.
+pub fn aplicar_proteccion_captura(w: &tauri::WebviewWindow) {
+    let _ = w.set_content_protected(true);
+    #[cfg(windows)]
+    if let Ok(hwnd) = w.hwnd() {
+        unsafe {
+            use windows::Win32::Foundation::HWND;
+            use windows::Win32::UI::WindowsAndMessaging::{
+                SetWindowDisplayAffinity, WDA_EXCLUDEFROMCAPTURE,
+            };
+            let _ = SetWindowDisplayAffinity(HWND(hwnd.0 as _), WDA_EXCLUDEFROMCAPTURE);
         }
     }
 }

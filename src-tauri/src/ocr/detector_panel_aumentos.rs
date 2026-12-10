@@ -93,6 +93,103 @@ pub const CENTROS_X_CARTAS: [f32; 3] = [0.295, 0.500, 0.705];
 /// Pasillos verticales inter-cartas (huecos entre Carta 1-2 y Carta 2-3)
 pub const HUECOS_X_CARTAS: [f32; 2] = [0.397, 0.603];
 
+/// Geometría calibrada sobre altura 1080p para Arena y ARAM Caos (tolerante a cartas doradas animadas y pantalla de muerte en ARAM)
+pub const CARD_PITCH_1080: f32 = 368.0;
+pub const CARD_RIM_1080: f32 = 149.0;
+pub const CARD_INNER_1080: f32 = 118.0;
+
+/// Detector robusto del panel de 3 cartas para ARAM Caos y Arena (resiste fondo animado dorado/oliva y desaturación por muerte en ARAM)
+pub fn detectar_panel_cartas_en_imagen(img: &image::RgbaImage, caja16a9: Rectangulo) -> bool {
+    if img.width() < 320 || img.height() < 200 || caja16a9.width < 320 || caja16a9.height < 200 {
+        return false;
+    }
+
+    const BODY_ROWS: [f32; 2] = [0.575, 0.600];
+    const BODY_DX: [f32; 7] = [-90.0, -60.0, -30.0, 0.0, 30.0, 60.0, 90.0];
+    const RIM_ROWS: [f32; 6] = [0.30, 0.36, 0.42, 0.48, 0.54, 0.60];
+
+    let unit = caja16a9.height as f32 / 1080.0;
+    let cx = caja16a9.x as f32 + caja16a9.width as f32 * 0.5;
+
+    let leer_pixel = |card: f32, dx: f32, row: f32| -> Option<[i32; 3]> {
+        let px_f = (cx + (card * CARD_PITCH_1080 + dx) * unit).round();
+        let py_f = (caja16a9.y as f32 + row * caja16a9.height as f32).round();
+        if px_f < 0.0 || py_f < 0.0 || px_f >= img.width() as f32 || py_f >= img.height() as f32 {
+            return None;
+        }
+        let p = img.get_pixel(px_f as u32, py_f as u32);
+        Some([p[0] as i32, p[1] as i32, p[2] as i32])
+    };
+
+    let lum = |p: [i32; 3]| -> f32 { 0.299 * p[0] as f32 + 0.587 * p[1] as f32 + 0.114 * p[2] as f32 };
+    let es_cuerpo_oscuro = |p: [i32; 3]| -> bool {
+        p[0] <= 36 && p[1] <= 48 && p[2] <= 58 && (p[0] - p[2]).abs() <= 28
+    };
+
+    let mut cartas_detectadas = 0usize;
+    for card in [-1.0f32, 0.0, 1.0] {
+        let mut body_hits = 0usize;
+        for &row in &BODY_ROWS {
+            for &dx in &BODY_DX {
+                if let Some(p) = leer_pixel(card, dx, row) {
+                    if es_cuerpo_oscuro(p) {
+                        body_hits += 1;
+                    }
+                }
+            }
+        }
+
+        let mut rim_hits = 0usize;
+        for &row in &RIM_ROWS {
+            for &side in &[-1.0f32, 1.0] {
+                if let (Some(rim), Some(inner)) = (
+                    leer_pixel(card, side * CARD_RIM_1080, row),
+                    leer_pixel(card, side * CARD_INNER_1080, row),
+                ) {
+                    if lum(rim) - lum(inner) >= 22.0 {
+                        rim_hits += 1;
+                    }
+                }
+            }
+        }
+
+        if body_hits >= 8 || rim_hits >= 6 {
+            cartas_detectadas += 1;
+        }
+    }
+
+    cartas_detectadas >= 2
+}
+
+/// Firma visual rápida de la banda unificada de títulos (`x: 0.14..0.86`, `y: 0.33..0.53`)
+/// para detectar rerolls o cierre de cartas sin repetir OCR innecesariamente.
+pub fn calcular_firma_banda_titulo(img: &image::RgbaImage, caja16a9: Rectangulo) -> u64 {
+    const COLS: u32 = 64;
+    const ROWS: u32 = 16;
+
+    if img.width() < 64 || img.height() < 64 || caja16a9.width < 64 || caja16a9.height < 64 {
+        return 0;
+    }
+
+    let x0 = (caja16a9.x as f32 + 0.14 * caja16a9.width as f32).round() as u32;
+    let y0 = (caja16a9.y as f32 + 0.33 * caja16a9.height as f32).round() as u32;
+    let bw = (0.72 * caja16a9.width as f32).round().max(1.0) as u32;
+    let bh = (0.20 * caja16a9.height as f32).round().max(1.0) as u32;
+
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for gy in 0..ROWS {
+        let py = (y0 + (gy * bh) / ROWS).min(img.height().saturating_sub(1));
+        for gx in 0..COLS {
+            let px = (x0 + (gx * bw) / COLS).min(img.width().saturating_sub(1));
+            let p = img.get_pixel(px, py);
+            let mean = (p[0] as u32 + p[1] as u32 + p[2] as u32) / 3;
+            hash ^= (mean >> 3) as u64;
+            hash = hash.wrapping_mul(0x0100_0000_01b3);
+        }
+    }
+    hash
+}
+
 /// Función pura que evalúa si las muestras corresponden inequívocamente al panel de aumentos
 pub fn evaluar_visibilidad_panel(muestras: &[MuestraRoi]) -> bool {
     if muestras.is_empty() {
@@ -437,5 +534,47 @@ mod tests {
             MuestraRoi { tipo: TipoMuestra::BordeRareza, color: ColorRgb::new(40, 100, 175) },
         ];
         assert_eq!(evaluar_visibilidad_panel(&muestras_hielo), false);
+    }
+
+    #[test]
+    fn test_detector_panel_cartas_aram_y_doradas_animadas() {
+        // Caso 1: Cartas oscuras sobre pantalla gris de muerte en ARAM Caos -> debe detectar panel
+        let mut img_muerte = image::RgbaImage::from_pixel(1920, 1080, Rgba([72, 72, 72, 255]));
+        let cx = 960.0f32;
+        for card in [-1.0f32, 0.0, 1.0] {
+            let x_ini = (cx + card * CARD_PITCH_1080 - 125.0) as u32;
+            let x_fin = (cx + card * CARD_PITCH_1080 + 125.0) as u32;
+            for py in 310..660 {
+                for px in x_ini..=x_fin {
+                    img_muerte.put_pixel(px, py, Rgba([8, 20, 24, 255]));
+                }
+            }
+        }
+        let caja = calcular_caja_16_a_9(1920, 1080);
+        assert!(detectar_panel_cartas_en_imagen(&img_muerte, caja));
+
+        // Caso 2: Cartas doradas animadas brillantes (lum > 120 interior, bordes lum 220 en ±149px)
+        let mut img_dorada = image::RgbaImage::from_pixel(1920, 1080, Rgba([18, 22, 28, 255]));
+        for card in [-1.0f32, 0.0, 1.0] {
+            let x_mid = cx + card * CARD_PITCH_1080;
+            let x_ini = (x_mid - 140.0) as u32;
+            let x_fin = (x_mid + 140.0) as u32;
+            for py in 300..670 {
+                for px in x_ini..=x_fin {
+                    img_dorada.put_pixel(px, py, Rgba([145, 118, 35, 255]));
+                }
+                for offset in [-CARD_RIM_1080, CARD_RIM_1080] {
+                    let rx = (x_mid + offset).round() as u32;
+                    for d in rx.saturating_sub(4)..=(rx + 4).min(1919) {
+                        img_dorada.put_pixel(d, py, Rgba([245, 225, 145, 255]));
+                    }
+                }
+            }
+        }
+        assert!(detectar_panel_cartas_en_imagen(&img_dorada, caja));
+
+        // Caso 3: Terreno o pantalla de muerte vacía sin cartas ni bordes
+        let img_vacia = image::RgbaImage::from_pixel(1920, 1080, Rgba([85, 85, 85, 255]));
+        assert!(!detectar_panel_cartas_en_imagen(&img_vacia, caja));
     }
 }

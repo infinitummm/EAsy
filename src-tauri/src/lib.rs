@@ -13,14 +13,9 @@ use lcu::{
 };
 use modos::ServicioAumentosModo;
 use ocr::detector_panel_aumentos::{
-    calcular_caja_16_a_9, calcular_dhash_64, calcular_distancia_hamming,
-    detectar_coordenadas_exactas_cartas, evaluar_visibilidad_panel, ColorRgb, MuestraRoi,
-    Rectangulo, TipoMuestra, CENTROS_X_CARTAS, HUECOS_X_CARTAS,
+    calcular_caja_16_a_9, calcular_firma_banda_titulo, detectar_panel_cartas_en_imagen,
 };
-use ocr::detector_aumentos_pantalla::{
-    escanear_carta_individual_en_pantalla, escanear_tres_cartas_en_pantalla,
-    recalcular_mejor_carta, ResultadoEscaneoAugments, BANDAS_Y_TITULO, COLUMNAS_CARTAS,
-};
+use ocr::detector_aumentos_pantalla::escanear_tres_cartas_en_pantalla;
 use overlay::GestorOverlay;
 use servicios::{AutoAcceptService, ChampSelectService, GestorAjustes};
 use std::sync::Arc;
@@ -178,9 +173,10 @@ pub fn run() {
                 champ_select.clone(),
             );
 
-            // Configurar click-through y transparencia inicial del overlay
+            // Configurar click-through, transparencia y exclusión de captura del overlay
             if let Some(overlay_w) = app.get_webview_window("overlay") {
                 let _ = overlay_w.set_ignore_cursor_events(true);
+                overlay::gestor_overlay::aplicar_proteccion_captura(&overlay_w);
             }
 
             // Iniciar ciclo adaptativo de bajo consumo en segundo plano
@@ -193,7 +189,9 @@ pub fn run() {
             tauri::async_runtime::spawn(async move {
                 let mut ticks: u64 = 0;
                 let mut en_partida = false;
-                let mut ultimos_hashes_titulos: [u64; 3] = [0, 0, 0];
+                let mut fallos_visibilidad_consecutivos: u8 = 0;
+                let mut ultimo_escaneo_seguridad = std::time::Instant::now() - Duration::from_secs(10);
+                let mut ultima_firma_banda: u64 = 0;
                 let mut ultimo_ps_check = std::time::Instant::now() - Duration::from_secs(30);
 
                 loop {
@@ -203,7 +201,7 @@ pub fn run() {
                     let es_modo_aumentos = matches!(modo_actual, "arena" | "aram_mayhem");
 
                     let espera_ms = if estado_overlay.visible {
-                        200
+                        300
                     } else if en_partida && es_modo_aumentos && ajustes_actuales.overlay_enabled {
                         450
                     } else if en_partida {
@@ -259,16 +257,23 @@ pub fn run() {
                     if ventana_lol_activa {
                         en_partida = true;
                         let snap = vivo_c.obtener_instantanea().await;
+                        let lcu_mode = lcu_c.obtener_modo_actual().await;
                         if snap.activo {
                             if let Some(j) = &snap.jugador {
                                 let champ_nombre = j.champion_name.as_deref().unwrap_or("Desconocido");
                                 let champ_id = crate::lcu::resolver_id_campeon_por_nombre(champ_nombre);
-                                let lcu_mode = lcu_c.obtener_modo_actual().await;
-                                let modo_final = snap
-                                    .modo
-                                    .as_deref()
-                                    .or(lcu_mode.as_deref())
-                                    .unwrap_or("aram_mayhem");
+                                let modo_final: &str =
+                                    if matches!(lcu_mode.as_deref(), Some("arena" | "aram_mayhem")) {
+                                        lcu_mode.as_deref().unwrap()
+                                    } else if matches!(snap.modo.as_deref(), Some("arena" | "aram_mayhem")) {
+                                        snap.modo.as_deref().unwrap()
+                                    } else if lcu_mode.as_deref() == Some("aram") {
+                                        "aram"
+                                    } else if snap.modo.as_deref() == Some("aram") {
+                                        "aram_mayhem"
+                                    } else {
+                                        snap.modo.as_deref().or(lcu_mode.as_deref()).unwrap_or("aram_mayhem")
+                                    };
                                 gestor_o.set_campeon_y_modo(champ_id, champ_nombre, modo_final);
 
                                 if champ_id > 0 && matches!(modo_final, "arena" | "aram_mayhem") && ticks % 20 == 1 {
@@ -283,7 +288,7 @@ pub fn run() {
                         } else {
                             let st = gestor_o.obtener_estado();
                             if st.mode.is_empty() {
-                                gestor_o.set_modo("aram_mayhem");
+                                gestor_o.set_modo(lcu_mode.as_deref().unwrap_or("aram_mayhem"));
                             }
                         }
                     } else {
@@ -296,8 +301,10 @@ pub fn run() {
                         && ajustes_actuales.overlay_enabled
                         && matches!(modo_refrescado.as_str(), "arena" | "aram_mayhem");
 
-                    if gestor_o.consumir_reanalisis() {
-                        ultimos_hashes_titulos = [0, 0, 0];
+                    let reanalisis_forzado = gestor_o.consumir_reanalisis();
+                    if reanalisis_forzado {
+                        ultima_firma_banda = 0;
+                        fallos_visibilidad_consecutivos = 0;
                     }
 
                     if debe_escanear_ocr {
@@ -363,105 +370,14 @@ pub fn run() {
 
                         if let Some(img) = capturado {
                             let caja16a9 = calcular_caja_16_a_9(img.width(), img.height());
+                            let panel_visible = detectar_panel_cartas_en_imagen(&img, caja16a9);
+                            let firma_banda = calcular_firma_banda_titulo(&img, caja16a9);
+                            let estado_actual = gestor_o.obtener_estado();
 
-                            // Muestrear puntos clave dentro de la caja normalizada 16:9 en coordenadas calibradas
-                            let mut muestras = Vec::new();
-
-                            for &col in &CENTROS_X_CARTAS {
-                                let px_centro = (caja16a9.x as f32 + col * caja16a9.width as f32) as u32;
-                                let px_izq = (caja16a9.x as f32 + (col - 0.04) * caja16a9.width as f32) as u32;
-                                let px_der = (caja16a9.x as f32 + (col + 0.04) * caja16a9.width as f32) as u32;
-
-                                // Zona oscura interna inferior de la carta (debajo de la descripción, libre de letras: y = 56.5% y 59.5%)
-                                let py_fondo_1 = (caja16a9.y as f32 + 0.565 * caja16a9.height as f32) as u32;
-                                let py_fondo_2 = (caja16a9.y as f32 + 0.595 * caja16a9.height as f32) as u32;
-                                // Bordes metálicos/prismáticos superior (25.0%) e inferior (63.5%) de la carta
-                                let py_borde_sup = (caja16a9.y as f32 + 0.250 * caja16a9.height as f32) as u32;
-                                let py_borde_inf = (caja16a9.y as f32 + 0.635 * caja16a9.height as f32) as u32;
-                                // Botón de reroll [ C ] debajo de la carta (67.5%)
-                                let py_reroll = (caja16a9.y as f32 + 0.675 * caja16a9.height as f32) as u32;
-
-                                if px_izq < img.width() && py_fondo_1 < img.height() {
-                                    let p = img.get_pixel(px_izq, py_fondo_1);
-                                    muestras.push(MuestraRoi {
-                                        tipo: TipoMuestra::FondoCarta,
-                                        color: ColorRgb::new(p[0], p[1], p[2]),
-                                    });
-                                }
-
-                                if px_der < img.width() && py_fondo_2 < img.height() {
-                                    let p = img.get_pixel(px_der, py_fondo_2);
-                                    muestras.push(MuestraRoi {
-                                        tipo: TipoMuestra::FondoCarta,
-                                        color: ColorRgb::new(p[0], p[1], p[2]),
-                                    });
-                                }
-
-                                if px_centro < img.width() && py_borde_sup < img.height() {
-                                    let p = img.get_pixel(px_centro, py_borde_sup);
-                                    muestras.push(MuestraRoi {
-                                        tipo: TipoMuestra::BordeRareza,
-                                        color: ColorRgb::new(p[0], p[1], p[2]),
-                                    });
-                                }
-
-                                if px_centro < img.width() && py_borde_inf < img.height() {
-                                    let p = img.get_pixel(px_centro, py_borde_inf);
-                                    muestras.push(MuestraRoi {
-                                        tipo: TipoMuestra::BordeRareza,
-                                        color: ColorRgb::new(p[0], p[1], p[2]),
-                                    });
-                                }
-
-                                if px_centro < img.width() && py_reroll < img.height() {
-                                    let p = img.get_pixel(px_centro, py_reroll);
-                                    muestras.push(MuestraRoi {
-                                        tipo: TipoMuestra::BotonReroll,
-                                        color: ColorRgb::new(p[0], p[1], p[2]),
-                                    });
-                                }
-                            }
-
-                            // Pasillos inter-cartas para evaluar contraste estructural
-                            for &hcol in &HUECOS_X_CARTAS {
-                                let px = (caja16a9.x as f32 + hcol * caja16a9.width as f32) as u32;
-                                let py1 = (caja16a9.y as f32 + 0.50 * caja16a9.height as f32) as u32;
-                                let py2 = (caja16a9.y as f32 + 0.58 * caja16a9.height as f32) as u32;
-                                if px < img.width() && py1 < img.height() {
-                                    let p = img.get_pixel(px, py1);
-                                    muestras.push(MuestraRoi {
-                                        tipo: TipoMuestra::HuecoInterCarta,
-                                        color: ColorRgb::new(p[0], p[1], p[2]),
-                                    });
-                                }
-                                if px < img.width() && py2 < img.height() {
-                                    let p = img.get_pixel(px, py2);
-                                    muestras.push(MuestraRoi {
-                                        tipo: TipoMuestra::HuecoInterCarta,
-                                        color: ColorRgb::new(p[0], p[1], p[2]),
-                                    });
-                                }
-                            }
-
-                            // COMPUERTA 1: Presencia geométrica y estructural del panel de 3 cartas
-                            let visible = evaluar_visibilidad_panel(&muestras);
-                            if visible {
-                                // Calcular dHash individual de cada carta (Icono + Título: y = 0.315 .. 0.468)
-                                let mut hashes_actuales = [0u64; 3];
-                                for (i, &(x_min_f, x_max_f)) in COLUMNAS_CARTAS.iter().enumerate() {
-                                    let roi = Rectangulo {
-                                        x: (caja16a9.x as f32 + x_min_f * caja16a9.width as f32) as u32,
-                                        y: (caja16a9.y as f32 + BANDAS_Y_TITULO[1].0 * caja16a9.height as f32) as u32,
-                                        width: ((x_max_f - x_min_f) * caja16a9.width as f32).max(9.0) as u32,
-                                        height: ((BANDAS_Y_TITULO[0].1 - BANDAS_Y_TITULO[1].0) * caja16a9.height as f32).max(8.0) as u32,
-                                    };
-                                    hashes_actuales[i] = calcular_dhash_64(&img, roi);
-                                }
-
-                                let estado_actual = gestor_o.obtener_estado();
-
-                                if !estado_actual.visible || estado_actual.cards.len() != 3 {
-                                    // Escaneo inicial de las 3 cartas
+                            if !estado_actual.visible || estado_actual.cards.len() != 3 {
+                                let toca_seguridad = ultimo_escaneo_seguridad.elapsed() >= Duration::from_secs(3);
+                                if panel_visible || toca_seguridad || reanalisis_forzado {
+                                    ultimo_escaneo_seguridad = std::time::Instant::now();
                                     let champ_id_consulta = if estado_actual.champion_id > 0 {
                                         estado_actual.champion_id
                                     } else {
@@ -477,117 +393,141 @@ pub fn run() {
                                         )
                                         .await;
 
-                                    let resultado = escanear_tres_cartas_en_pantalla(
-                                        &img,
-                                        caja16a9,
-                                        &catalogo,
-                                        Some(&datos_campeon.augments),
-                                    );
+                                    let augs = Arc::new(datos_campeon.augments);
+                                    let augs_c = augs.clone();
+                                    let cat_c = catalogo.clone();
+                                    let resultado = tauri::async_runtime::spawn_blocking(move || {
+                                        escanear_tres_cartas_en_pantalla(
+                                            &img,
+                                            caja16a9,
+                                            &cat_c,
+                                            Some(augs_c.as_slice()),
+                                        )
+                                    })
+                                    .await
+                                    .ok();
 
-                                    // COMPUERTA 2 ESTRICTA: En LoL SIEMPRE aparecen 3 cartas juntas.
-                                    // Exigir al menos 2 cartas reales reconocidas del catálogo para abrir el overlay
-                                    // (elimina al 100% cualquier falso positivo de 1 sola carta suelta en el mapa).
-                                    let cartas_reconocidas = resultado
-                                        .cards
-                                        .iter()
-                                        .filter(|c| c.augment.is_some())
-                                        .count();
+                                    if let Some(resultado) = resultado {
+                                        let cartas_reconocidas = resultado
+                                            .cards
+                                            .iter()
+                                            .filter(|c| c.augment.is_some())
+                                            .count();
 
-                                    if cartas_reconocidas >= 2 {
-                                        for i in 0..3 {
-                                            if resultado.cards[i].augment.is_some() {
-                                                ultimos_hashes_titulos[i] = hashes_actuales[i];
-                                            }
-                                        }
-                                        gestor_o.actualizar_escaneo_ocr(resultado);
-                                        gestor_o.show_desde_ocr();
-                                    }
-                                } else {
-                                    // El panel ya está visible: verificar instantáneamente si el jugador hizo Reroll en alguna carta
-                                    let mut cartas_actualizadas = [
-                                        estado_actual.cards[0].clone(),
-                                        estado_actual.cards[1].clone(),
-                                        estado_actual.cards[2].clone(),
-                                    ];
-                                    let mut necesita_ocr = [false; 3];
-                                    for i in 0..3 {
-                                        let dist = if ultimos_hashes_titulos[i] == 0 {
-                                            64
-                                        } else {
-                                            calcular_distancia_hamming(hashes_actuales[i], ultimos_hashes_titulos[i])
-                                        };
-                                        if dist > 3 || cartas_actualizadas[i].augment.is_none() {
-                                            necesita_ocr[i] = true;
+                                        if cartas_reconocidas >= 2 {
+                                            fallos_visibilidad_consecutivos = 0;
+                                            ultima_firma_banda = firma_banda;
+                                            gestor_o.actualizar_escaneo_ocr(resultado);
+                                            gestor_o.show_desde_ocr();
                                         }
                                     }
+                                }
+                            } else if panel_visible {
+                                fallos_visibilidad_consecutivos = 0;
+                                if firma_banda != ultima_firma_banda || reanalisis_forzado {
+                                    let champ_id_consulta = if estado_actual.champion_id > 0 {
+                                        estado_actual.champion_id
+                                    } else {
+                                        222
+                                    };
+                                    let catalogo = servicio_modos.obtener_catalogo();
+                                    let datos_campeon = servicio_modos
+                                        .obtener_aumentos_campeon(
+                                            champ_id_consulta,
+                                            &estado_actual.champion_name,
+                                            &estado_actual.mode,
+                                            None,
+                                        )
+                                        .await;
 
-                                    if necesita_ocr.iter().any(|&b| b) {
-                                        let champ_id_consulta = if estado_actual.champion_id > 0 {
-                                            estado_actual.champion_id
+                                    let augs = Arc::new(datos_campeon.augments);
+                                    let augs_c = augs.clone();
+                                    let cat_c = catalogo.clone();
+                                    let resultado = tauri::async_runtime::spawn_blocking(move || {
+                                        escanear_tres_cartas_en_pantalla(
+                                            &img,
+                                            caja16a9,
+                                            &cat_c,
+                                            Some(augs_c.as_slice()),
+                                        )
+                                    })
+                                    .await
+                                    .ok();
+
+                                    if let Some(resultado) = resultado {
+                                        let cartas_reconocidas = resultado
+                                            .cards
+                                            .iter()
+                                            .filter(|c| c.augment.is_some())
+                                            .count();
+
+                                        if cartas_reconocidas >= 2 {
+                                            ultima_firma_banda = firma_banda;
+                                            gestor_o.actualizar_escaneo_ocr(resultado);
                                         } else {
-                                            222
-                                        };
-                                        let catalogo = servicio_modos.obtener_catalogo();
-                                        let datos_campeon = servicio_modos
-                                            .obtener_aumentos_campeon(
-                                                champ_id_consulta,
-                                                &estado_actual.champion_name,
-                                                &estado_actual.mode,
-                                                None,
-                                            )
-                                            .await;
-                                        let coords_exactas = detectar_coordenadas_exactas_cartas(&img, caja16a9);
-                                        let mut hubo_cambio_real = false;
-
-                                        for i in 0..3 {
-                                            if necesita_ocr[i] {
-                                                let nueva_carta = escanear_carta_individual_en_pantalla(
-                                                    &img,
-                                                    caja16a9,
-                                                    i,
-                                                    coords_exactas[i].0,
-                                                    coords_exactas[i].1,
-                                                    &catalogo,
-                                                    Some(&datos_campeon.augments),
-                                                );
-                                                // Solo actualizar cuando la animación de giro/reroll terminó y el OCR leyó el nuevo título
-                                                if nueva_carta.augment.is_some() {
-                                                    ultimos_hashes_titulos[i] = hashes_actuales[i];
-                                                    cartas_actualizadas[i] = nueva_carta;
-                                                    hubo_cambio_real = true;
-                                                }
-                                            }
-                                        }
-
-                                        if hubo_cambio_real {
-                                            let best_card_index = recalcular_mejor_carta(&cartas_actualizadas);
-                                            let detected_at = std::time::SystemTime::now()
-                                                .duration_since(std::time::UNIX_EPOCH)
-                                                .unwrap_or_default()
-                                                .as_millis() as u64;
-                                            gestor_o.actualizar_escaneo_ocr(ResultadoEscaneoAugments {
-                                                cards: cartas_actualizadas,
-                                                best_card_index,
-                                                detected_at,
-                                                is_analyzing: false,
-                                            });
+                                            fallos_visibilidad_consecutivos = fallos_visibilidad_consecutivos.saturating_add(1);
                                         }
                                     }
                                 }
                             } else {
-                                // Desaparición inmediata de cartas en cuanto el usuario selecciona un aumento en LoL
-                                ultimos_hashes_titulos = [0, 0, 0];
-                                if gestor_o.obtener_estado().visible {
-                                    if gestor_o.es_apertura_manual() {
-                                        gestor_o.limpiar_cartas_manteniendo_hud();
+                                // Histéresis anti-parpadeo: esperar 2 fallos seguidos y confirmar con OCR antes de ocultar
+                                fallos_visibilidad_consecutivos = fallos_visibilidad_consecutivos.saturating_add(1);
+                                if fallos_visibilidad_consecutivos >= 2 {
+                                    let champ_id_consulta = if estado_actual.champion_id > 0 {
+                                        estado_actual.champion_id
                                     } else {
-                                        gestor_o.hide();
+                                        222
+                                    };
+                                    let catalogo = servicio_modos.obtener_catalogo();
+                                    let datos_campeon = servicio_modos
+                                        .obtener_aumentos_campeon(
+                                            champ_id_consulta,
+                                            &estado_actual.champion_name,
+                                            &estado_actual.mode,
+                                            None,
+                                        )
+                                        .await;
+
+                                    let augs = Arc::new(datos_campeon.augments);
+                                    let augs_c = augs.clone();
+                                    let cat_c = catalogo.clone();
+                                    let confirmacion = tauri::async_runtime::spawn_blocking(move || {
+                                        escanear_tres_cartas_en_pantalla(
+                                            &img,
+                                            caja16a9,
+                                            &cat_c,
+                                            Some(augs_c.as_slice()),
+                                        )
+                                    })
+                                    .await
+                                    .ok();
+
+                                    let siguen_visibles = confirmacion
+                                        .as_ref()
+                                        .map(|r| r.cards.iter().filter(|c| c.augment.is_some()).count() >= 2)
+                                        .unwrap_or(false);
+
+                                    if siguen_visibles {
+                                        fallos_visibilidad_consecutivos = 0;
+                                        if let Some(res) = confirmacion {
+                                            ultima_firma_banda = firma_banda;
+                                            gestor_o.actualizar_escaneo_ocr(res);
+                                        }
+                                    } else {
+                                        fallos_visibilidad_consecutivos = 0;
+                                        ultima_firma_banda = 0;
+                                        if gestor_o.es_apertura_manual() {
+                                            gestor_o.limpiar_cartas_manteniendo_hud();
+                                        } else {
+                                            gestor_o.hide();
+                                        }
                                     }
                                 }
                             }
                         }
                     } else if gestor_o.obtener_estado().visible && (!en_partida || !gestor_o.es_apertura_manual()) {
-                        ultimos_hashes_titulos = [0, 0, 0];
+                        fallos_visibilidad_consecutivos = 0;
+                        ultima_firma_banda = 0;
                         gestor_o.hide();
                     }
                 }

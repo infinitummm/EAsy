@@ -225,10 +225,10 @@ export function crearPuenteNativo() {
         try {
           return await invoke('app_get_version');
         } catch {
-          return '2.2.0';
+          return '2.2.1';
         }
       }
-      return '2.2.0';
+      return '2.2.1';
     },
 
     getSettings: (): Promise<AppSettings> => genericInvoke(IPC_CHANNELS.SETTINGS_GET),

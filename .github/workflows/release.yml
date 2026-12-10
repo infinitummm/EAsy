@@ -39,6 +39,9 @@ jobs:
       - name: Ejecutar pruebas unitarias
         run: npm test
 
+      - name: Ejecutar pruebas Rust
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+
       - name: Compilar y publicar Release Tauri (.exe)
         uses: tauri-apps/tauri-action@v0
         env:
@@ -51,8 +54,8 @@ jobs:
           releaseBody: |
             ## Novedades de EAsy v__VERSION__
 
-            - **Builds y Runas OP.GG Exactas (Sin Fallbacks Erróneos)**: Protección contra matchups espejo (`championId === opponentId`, ej. Lee Sin JG sin Fuerza de la Trinidad), selección optimizada por winrate con muestra sólida y exportación completa de **6 ítems** (iniciales, botas, core 1–3 y 4°/5°/6° deduplicados) hacia League of Legends.
-            - **Overlay In-Game Renovado (Modo Ventana + Sin Bordes)**: Sincronización exacta sobre el lienzo puro del juego, soporte nativo para `KIWI` / `ARAM Caos` / `Arena`, catálogo actualizado con 600+ aumentos (`cherry-augments.json`), calibración de tiers OP.GG para destacar el `#1 MEJOR` aumento real por campeón y Mini-HUD compacto con `Ctrl+Shift+O`.
-            - **Estética Persona 3 Reload & Modo Ultra-Ligero**: Menú lateral Dark Hour, paleta S.E.E.S., SQLite WAL con renovación automática de caché y consumo mínimo de recursos.
+            - **ARAM Caos (`KIWI`) Corregido + Cero Parpadeo en Arena**: Excluido el overlay de capturas de pantalla mediante `contentProtected` / `WDA_EXCLUDEFROMCAPTURE` (eliminando el bucle de titileo en Arena), detector geométrico tolerante a cartas doradas animadas y pantalla de muerte en ARAM Caos, e histéresis de visibilidad con heartbeat de respaldo cada 3s.
+            - **OCR Multi-Idioma en Vivo (`en_US` + `es_ES` + `es_MX`)**: Escaneo completo de la banda de títulos en una pasada + recuperación por columna, catálogo regenerado sin mojibake (599 aumentos) y corrección del bug sentinel `170` de OP.GG en aumentos sin muestra.
+            - **Estética Persona 3 Reload, Runas LCU y Counter de Equipo Completo**: Menú P3R ligero sin `blur`, importación de runa seleccionada corregida y motor dinámico de counter contra los 5 campeones enemigos.
 
-            > Revisa los assets adjuntos para descargar el instalador `EAsy_2.1.0_x64-setup.exe`.
+            > Revisa los assets adjuntos para descargar el instalador `EAsy___VERSION___x64-setup.exe`.

@@ -12,7 +12,7 @@ use crate::bd::AlmacenamientoBd;
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 
 pub const CATALOGO_AUMENTOS_RAW: &str = include_str!("../../../src/shared/data/augmentsCatalog.json");
 
@@ -23,6 +23,8 @@ pub struct AumentoCatalogo {
     pub name: String,
     #[serde(rename = "nameEs")]
     pub name_es: Option<String>,
+    #[serde(rename = "nameEsMx", default)]
+    pub name_es_mx: Option<String>,
     pub desc: Option<String>,
     #[serde(rename = "descEs")]
     pub desc_es: Option<String>,
@@ -38,6 +40,8 @@ pub struct InfoAumento {
     pub name: String,
     #[serde(rename = "nameEs")]
     pub name_es: Option<String>,
+    #[serde(rename = "nameEsMx", default)]
+    pub name_es_mx: Option<String>,
     pub rarity: Option<String>,
     #[serde(rename = "iconUrl")]
     pub icon_url: Option<String>,
@@ -68,35 +72,175 @@ pub struct DatosModoCampeon {
 pub struct ServicioAumentosModo {
     cliente_http: Client,
     bd: AlmacenamientoBd,
-    catalogo: Arc<Vec<AumentoCatalogo>>,
-    catalogo_por_nombre: Arc<HashMap<String, AumentoCatalogo>>,
+    catalogo: Arc<RwLock<Vec<AumentoCatalogo>>>,
+    catalogo_por_nombre: Arc<RwLock<HashMap<String, AumentoCatalogo>>>,
+}
+
+pub fn mapear_tier_y_winrate_mcp(tier_raw: u32, perf: f64, pop: f64) -> (&'static str, Option<f64>) {
+    let muestra_valida = pop > 0.0 && perf > 0.0 && perf <= 100.0;
+    if !muestra_valida {
+        let tier = match tier_raw {
+            1 => "S+",
+            2 => "S",
+            3 => "A",
+            4 => "B",
+            5 => "D",
+            _ => "C",
+        };
+        return (tier, None);
+    }
+
+    let tier = if tier_raw <= 1 {
+        "S+"
+    } else if tier_raw == 2 || (tier_raw == 3 && perf >= 82.0) {
+        "S"
+    } else if tier_raw == 3 || (tier_raw == 4 && perf >= 82.0) {
+        "A"
+    } else if tier_raw == 4 && perf >= 68.0 {
+        "B"
+    } else if tier_raw == 4 || perf >= 55.0 {
+        "C"
+    } else {
+        "D"
+    };
+    (tier, Some(perf))
+}
+
+fn indexar_catalogo_por_nombre(lista: &[AumentoCatalogo]) -> HashMap<String, AumentoCatalogo> {
+    let mut mapa = HashMap::new();
+    for item in lista {
+        mapa.insert(item.name.to_lowercase(), item.clone());
+        if let Some(es) = &item.name_es {
+            mapa.insert(es.to_lowercase(), item.clone());
+        }
+        if let Some(mx) = &item.name_es_mx {
+            mapa.insert(mx.to_lowercase(), item.clone());
+        }
+    }
+    mapa
+}
+
+pub fn parsear_mcp_aumentos_texto(text: &str, catalogo: &[AumentoCatalogo]) -> Result<Vec<InfoAumento>, String> {
+    let mut lista = Vec::new();
+    let re = regex::Regex::new(r#"Augment\((\d+),\s*(?:"([^"]*)"|null),\s*(\d+),\s*([\d.]+),\s*([\d.]+)\)"#)
+        .map_err(|e| e.to_string())?;
+
+    for cap in re.captures_iter(text) {
+        let id: i64 = cap[1].parse().unwrap_or(0);
+        let name_capturado = cap.get(2).map(|m| m.as_str().to_string()).unwrap_or_default();
+        let tier_raw: u32 = cap[3].parse().unwrap_or(4);
+        let perf: f64 = cap[4].parse().unwrap_or(0.0);
+        let pop: f64 = cap[5].parse().unwrap_or(0.0);
+
+        let cat_info = catalogo.iter().find(|c| c.id == id);
+        let name_en = cat_info
+            .map(|c| c.name.clone())
+            .unwrap_or_else(|| name_capturado.clone());
+        let name_es = if !name_capturado.is_empty() {
+            Some(name_capturado)
+        } else {
+            cat_info.and_then(|c| c.name_es.clone())
+        };
+        let name_es_mx = cat_info.and_then(|c| c.name_es_mx.clone());
+
+        let (tier_badge, win_rate) = mapear_tier_y_winrate_mcp(tier_raw, perf, pop);
+
+        let rarity = cat_info.and_then(|c| c.rarity.clone()).or_else(|| {
+            if tier_raw <= 2 {
+                Some("prismatic".to_string())
+            } else if tier_raw <= 4 {
+                Some("gold".to_string())
+            } else {
+                Some("silver".to_string())
+            }
+        });
+        let icon_url = cat_info.and_then(|c| c.icon_url.clone());
+        let key = cat_info.map(|c| c.key.clone()).unwrap_or_else(|| format!("AUG_{}", id));
+        let desc_es = cat_info.and_then(|c| c.desc_es.clone());
+
+        lista.push(InfoAumento {
+            id,
+            key,
+            name: name_en,
+            name_es,
+            name_es_mx,
+            rarity,
+            icon_url,
+            desc: None,
+            desc_es,
+            tier: Some(tier_badge.to_string()),
+            pick_rate: if pop > 0.0 { Some(pop * 100.0) } else { None },
+            win_rate,
+        });
+    }
+
+    Ok(lista)
 }
 
 impl ServicioAumentosModo {
     pub fn nuevo(bd: AlmacenamientoBd) -> Self {
         let lista: Vec<AumentoCatalogo> = serde_json::from_str(CATALOGO_AUMENTOS_RAW).unwrap_or_default();
-        let mut mapa = HashMap::new();
-        for item in &lista {
-            mapa.insert(item.name.to_lowercase(), item.clone());
-            if let Some(es) = &item.name_es {
-                mapa.insert(es.to_lowercase(), item.clone());
-            }
-        }
+        let mapa = indexar_catalogo_por_nombre(&lista);
 
         Self {
             cliente_http: Client::builder().build().unwrap_or_else(|_| Client::new()),
             bd,
-            catalogo: Arc::new(lista),
-            catalogo_por_nombre: Arc::new(mapa),
+            catalogo: Arc::new(RwLock::new(lista)),
+            catalogo_por_nombre: Arc::new(RwLock::new(mapa)),
         }
     }
 
     pub fn obtener_catalogo(&self) -> Arc<Vec<AumentoCatalogo>> {
-        self.catalogo.clone()
+        Arc::new(self.catalogo.read().unwrap().clone())
     }
 
     pub fn buscar_en_catalogo(&self, nombre: &str) -> Option<AumentoCatalogo> {
-        self.catalogo_por_nombre.get(&nombre.to_lowercase()).cloned()
+        self.catalogo_por_nombre
+            .read()
+            .unwrap()
+            .get(&nombre.to_lowercase())
+            .cloned()
+    }
+
+    fn sincronizar_catalogo_vivo(&self, cdragon_mapa: &HashMap<i64, AumentoCatalogo>) {
+        if cdragon_mapa.is_empty() {
+            return;
+        }
+        let mut guard = self.catalogo.write().unwrap();
+        let mut hubo_cambios = false;
+        let mut por_id: HashMap<i64, usize> = guard
+            .iter()
+            .enumerate()
+            .map(|(i, c)| (c.id, i))
+            .collect();
+
+        for (id, cd) in cdragon_mapa {
+            if let Some(&idx) = por_id.get(id) {
+                let item = &mut guard[idx];
+                if item.name_es.is_none() && cd.name_es.is_some() {
+                    item.name_es = cd.name_es.clone();
+                    hubo_cambios = true;
+                }
+                if item.name_es_mx.is_none() && cd.name_es_mx.is_some() {
+                    item.name_es_mx = cd.name_es_mx.clone();
+                    hubo_cambios = true;
+                }
+                if item.desc_es.is_none() && cd.desc_es.is_some() {
+                    item.desc_es = cd.desc_es.clone();
+                    hubo_cambios = true;
+                }
+            } else if cd.name.trim().len() >= 3 {
+                por_id.insert(*id, guard.len());
+                guard.push(cd.clone());
+                hubo_cambios = true;
+            }
+        }
+
+        if hubo_cambios {
+            let nuevo_mapa = indexar_catalogo_por_nombre(&guard);
+            drop(guard);
+            *self.catalogo_por_nombre.write().unwrap() = nuevo_mapa;
+        }
     }
 
     /// Obtiene los aumentos para un campeón en un modo específico ('aram_mayhem' o 'arena').
@@ -109,7 +253,7 @@ impl ServicioAumentosModo {
         patch: Option<&str>,
     ) -> DatosModoCampeon {
         let _ = campeon_nombre;
-        let cache_key = format!("opgg:v2:augments:{}:{}:{}", modo, champion_id, patch.unwrap_or("latest"));
+        let cache_key = format!("opgg:v3:augments:{}:{}:{}", modo, champion_id, patch.unwrap_or("latest"));
 
         // 1. Verificar caché SQLite (TTL 24 horas = 86400 segundos)
         if let Ok(Some(cached_json)) = self.bd.obtener_cache_modo(&cache_key, 86400) {
@@ -128,8 +272,9 @@ impl ServicioAumentosModo {
             }
         }
 
-        // 2b. Sincronizar catálogo en vivo desde CommunityDragon (es_ES) con caché de 24h
+        // 2b. Sincronizar catálogo en vivo desde CommunityDragon (es_MX + es_ES) con caché de 24h
         let cdragon_mapa = self.obtener_mapa_cdragon_es().await;
+        self.sincronizar_catalogo_vivo(&cdragon_mapa);
 
         let mut mapa_existentes: HashMap<i64, InfoAumento> = HashMap::new();
         let mut mapa_por_nombre: HashMap<String, InfoAumento> = HashMap::new();
@@ -143,11 +288,17 @@ impl ServicioAumentosModo {
                     mapa_por_nombre.insert(es.to_lowercase(), a.clone());
                 }
             }
+            if let Some(ref mx) = a.name_es_mx {
+                if !mx.trim().is_empty() {
+                    mapa_por_nombre.insert(mx.to_lowercase(), a.clone());
+                }
+            }
         }
 
         // 3. Fusionar con catálogo completo garantizando metadatos limpios
+        let catalogo_snapshot = self.catalogo.read().unwrap().clone();
         let mut lista_final = Vec::new();
-        for cat in self.catalogo.iter() {
+        for cat in &catalogo_snapshot {
             if cat.name.trim().len() < 3 {
                 continue;
             }
@@ -158,6 +309,11 @@ impl ServicioAumentosModo {
                     cat.name_es
                         .as_ref()
                         .and_then(|es| mapa_por_nombre.get(&es.to_lowercase()))
+                })
+                .or_else(|| {
+                    cat.name_es_mx
+                        .as_ref()
+                        .and_then(|mx| mapa_por_nombre.get(&mx.to_lowercase()))
                 });
 
             if let Some(existente) = encontrado {
@@ -168,6 +324,9 @@ impl ServicioAumentosModo {
                 if cat.name_es.is_some() {
                     fusionado.name_es = cat.name_es.clone();
                 }
+                if cat.name_es_mx.is_some() {
+                    fusionado.name_es_mx = cat.name_es_mx.clone();
+                }
                 if cat.rarity.is_some() {
                     fusionado.rarity = cat.rarity.clone();
                 }
@@ -177,6 +336,9 @@ impl ServicioAumentosModo {
                 if let Some(cd) = cdragon_mapa.get(&cat.id) {
                     if fusionado.name_es.is_none() && cd.name_es.is_some() {
                         fusionado.name_es = cd.name_es.clone();
+                    }
+                    if fusionado.name_es_mx.is_none() && cd.name_es_mx.is_some() {
+                        fusionado.name_es_mx = cd.name_es_mx.clone();
                     }
                     if fusionado.desc_es.is_none() && cd.desc_es.is_some() {
                         fusionado.desc_es = cd.desc_es.clone();
@@ -197,6 +359,7 @@ impl ServicioAumentosModo {
                     key: cat.key.clone(),
                     name: cat.name.clone(),
                     name_es: cat.name_es.clone().or_else(|| cd_extra.and_then(|c| c.name_es.clone())),
+                    name_es_mx: cat.name_es_mx.clone().or_else(|| cd_extra.and_then(|c| c.name_es_mx.clone())),
                     rarity: cat.rarity.clone(),
                     icon_url: cat.icon_url.clone().or_else(|| cd_extra.and_then(|c| c.icon_url.clone())),
                     desc: cat.desc.clone().or_else(|| cd_extra.and_then(|c| c.desc.clone())),
@@ -208,7 +371,7 @@ impl ServicioAumentosModo {
             }
         }
 
-        // Añadir cualquier aumento nuevo de CommunityDragon que no estuviera en el JSON estático
+        // Añadir cualquier aumento nuevo de CommunityDragon que no estuviera en el snapshot
         let ids_conocidos: std::collections::HashSet<i64> = lista_final.iter().map(|a| a.id).collect();
         for (cd_id, cd_aug) in &cdragon_mapa {
             if !ids_conocidos.contains(cd_id) && cd_aug.name.trim().len() >= 3 {
@@ -222,6 +385,7 @@ impl ServicioAumentosModo {
                     key: cd_aug.key.clone(),
                     name: cd_aug.name.clone(),
                     name_es: cd_aug.name_es.clone(),
+                    name_es_mx: cd_aug.name_es_mx.clone(),
                     rarity: cd_aug.rarity.clone(),
                     icon_url: cd_aug.icon_url.clone(),
                     desc: cd_aug.desc.clone(),
@@ -330,74 +494,13 @@ impl ServicioAumentosModo {
             .and_then(|t| t.as_str())
             .unwrap_or("");
 
-        let mut lista = Vec::new();
-        let re = regex::Regex::new(r#"Augment\((\d+),\s*(?:"([^"]*)"|null),\s*(\d+),\s*([\d.]+),\s*([\d.]+)\)"#)
-            .map_err(|e| e.to_string())?;
-
-        for cap in re.captures_iter(text) {
-            let id: i64 = cap[1].parse().unwrap_or(0);
-            let name_capturado = cap.get(2).map(|m| m.as_str().to_string()).unwrap_or_default();
-            let tier_raw: u32 = cap[3].parse().unwrap_or(4);
-            let perf: f64 = cap[4].parse().unwrap_or(0.0);
-            let pop: f64 = cap[5].parse().unwrap_or(0.0);
-
-            let cat_info = self.catalogo.iter().find(|c| c.id == id);
-            let name_en = cat_info
-                .map(|c| c.name.clone())
-                .unwrap_or_else(|| name_capturado.clone());
-            let name_es = if !name_capturado.is_empty() {
-                Some(name_capturado)
-            } else {
-                cat_info.and_then(|c| c.name_es.clone())
-            };
-
-            // Escala calibrada con OP.GG MCP (tier 3..5 y performance ~50..92+)
-            let tier_badge = if tier_raw <= 2 || (tier_raw == 3 && perf >= 77.0) || perf >= 81.0 {
-                "S"
-            } else if tier_raw == 3 || perf >= 71.0 {
-                "A"
-            } else if tier_raw == 4 && perf >= 62.0 {
-                "B"
-            } else if perf >= 52.0 {
-                "C"
-            } else {
-                "D"
-            };
-
-            let rarity = cat_info.and_then(|c| c.rarity.clone()).or_else(|| {
-                if tier_raw <= 2 {
-                    Some("prismatic".to_string())
-                } else if tier_raw <= 4 {
-                    Some("gold".to_string())
-                } else {
-                    Some("silver".to_string())
-                }
-            });
-            let icon_url = cat_info.and_then(|c| c.icon_url.clone());
-            let key = cat_info.map(|c| c.key.clone()).unwrap_or_else(|| format!("AUG_{}", id));
-            let desc_es = cat_info.and_then(|c| c.desc_es.clone());
-
-            lista.push(InfoAumento {
-                id,
-                key,
-                name: name_en,
-                name_es,
-                rarity,
-                icon_url,
-                desc: None,
-                desc_es,
-                tier: Some(tier_badge.to_string()),
-                pick_rate: Some(pop * 100.0),
-                win_rate: if perf > 0.0 { Some(perf) } else { None },
-            });
-        }
-
-        Ok(lista)
+        let catalogo_snapshot = self.catalogo.read().unwrap().clone();
+        parsear_mcp_aumentos_texto(text, &catalogo_snapshot)
     }
 
-    /// Descarga y cachea por 24 horas el catálogo oficial más reciente (600+ aumentos de Arena y ARAM Caos/Kiwi) de CommunityDragon.
+    /// Descarga y cachea por 24 horas el catálogo oficial más reciente (en_US, es_MX y es_ES) de CommunityDragon.
     pub async fn obtener_mapa_cdragon_es(&self) -> HashMap<i64, AumentoCatalogo> {
-        let cache_key = "cdragon:cherry:es_mx:v2";
+        let cache_key = "cdragon:cherry:multi:v3";
         if let Ok(Some(cached_json)) = self.bd.obtener_cache_modo(cache_key, 86400) {
             if let Ok(mapa) = serde_json::from_str::<HashMap<i64, AumentoCatalogo>>(&cached_json) {
                 if !mapa.is_empty() {
@@ -406,15 +509,90 @@ impl ServicioAumentosModo {
             }
         }
 
-        let mut mapa = HashMap::new();
+        let mut mapa: HashMap<i64, AumentoCatalogo> = HashMap::new();
 
-        // 1. Fuente principal v1/cherry-augments.json (600+ aumentos Arena + Kiwi / ARAM Caos)
-        let cherry_urls = [
-            "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/es_mx/v1/cherry-augments.json",
-            "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/es_es/v1/cherry-augments.json",
+        let parsear_cdragon = |val: &serde_json::Value, es_mx: bool, mapa: &mut HashMap<i64, AumentoCatalogo>| {
+            let Some(arr) = val.as_array() else { return };
+            for item in arr {
+                let id = item.get("id").and_then(|v| v.as_i64()).unwrap_or(0);
+                if id <= 0 {
+                    continue;
+                }
+                let api_name = item
+                    .get("augmentNameId")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string();
+                let name_tra = item
+                    .get("nameTRA")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.trim().to_string())
+                    .filter(|s| !s.is_empty());
+                let desc_tra = item
+                    .get("summaryDescription")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.trim().to_string())
+                    .filter(|s| !s.is_empty());
+                let rarity_raw = item
+                    .get("rarity")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("kSilver");
+                let rarity = match rarity_raw {
+                    "kPrismatic" => Some("prismatic".to_string()),
+                    "kGold" => Some("gold".to_string()),
+                    _ => Some("silver".to_string()),
+                };
+                let icon_url = item
+                    .get("augmentSmallIconPath")
+                    .and_then(|v| v.as_str())
+                    .map(|p| {
+                        let lower = p.to_lowercase();
+                        let trimmed = lower
+                            .trim_start_matches("/lol-game-data/assets/")
+                            .trim_start_matches('/');
+                        format!(
+                            "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/{}",
+                            trimmed
+                        )
+                    });
+
+                let entry = mapa.entry(id).or_insert_with(|| AumentoCatalogo {
+                    id,
+                    key: api_name.clone(),
+                    name: name_tra.clone().unwrap_or_else(|| api_name.clone()),
+                    name_es: None,
+                    name_es_mx: None,
+                    desc: None,
+                    desc_es: desc_tra.clone(),
+                    rarity: rarity.clone(),
+                    icon_url: icon_url.clone(),
+                });
+
+                if es_mx {
+                    if name_tra.is_some() {
+                        entry.name_es_mx = name_tra;
+                    }
+                    if entry.desc_es.is_none() && desc_tra.is_some() {
+                        entry.desc_es = desc_tra;
+                    }
+                } else {
+                    if name_tra.is_some() {
+                        entry.name_es = name_tra;
+                    }
+                    if entry.desc_es.is_none() && desc_tra.is_some() {
+                        entry.desc_es = desc_tra;
+                    }
+                }
+            }
+        };
+
+        // 1. Descargar es_MX y es_ES en paralelo/secuencial para preservar ambos dialectos de Español
+        let fuentes = [
+            ("https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/es_mx/v1/cherry-augments.json", true),
+            ("https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/es_es/v1/cherry-augments.json", false),
         ];
 
-        for url in cherry_urls {
+        for (url, es_mx) in fuentes {
             if let Ok(r) = self
                 .cliente_http
                 .get(url)
@@ -424,66 +602,29 @@ impl ServicioAumentosModo {
             {
                 if r.status().is_success() {
                     if let Ok(val) = r.json::<serde_json::Value>().await {
-                        if let Some(arr) = val.as_array() {
-                            for item in arr {
-                                let id = item.get("id").and_then(|v| v.as_i64()).unwrap_or(0);
-                                if id <= 0 {
-                                    continue;
+                        parsear_cdragon(&val, es_mx, &mut mapa);
+                    }
+                }
+            }
+        }
+
+        // 1b. Resolver nombres oficiales en inglés para entradas nuevas que no estaban en el JSON embebido
+        if let Ok(r) = self
+            .cliente_http
+            .get("https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/v1/cherry-augments.json")
+            .timeout(std::time::Duration::from_secs(5))
+            .send()
+            .await
+        {
+            if r.status().is_success() {
+                if let Ok(val) = r.json::<serde_json::Value>().await {
+                    if let Some(arr) = val.as_array() {
+                        for item in arr {
+                            let id = item.get("id").and_then(|v| v.as_i64()).unwrap_or(0);
+                            if let Some(entry) = mapa.get_mut(&id) {
+                                if let Some(en) = item.get("nameTRA").and_then(|v| v.as_str()).map(|s| s.trim()).filter(|s| !s.is_empty()) {
+                                    entry.name = en.to_string();
                                 }
-                                let api_name = item
-                                    .get("augmentNameId")
-                                    .and_then(|v| v.as_str())
-                                    .unwrap_or("")
-                                    .to_string();
-                                let name_es = item
-                                    .get("nameTRA")
-                                    .and_then(|v| v.as_str())
-                                    .map(|s| s.trim().to_string())
-                                    .filter(|s| !s.is_empty());
-                                let desc_es = item
-                                    .get("summaryDescription")
-                                    .and_then(|v| v.as_str())
-                                    .map(|s| s.trim().to_string())
-                                    .filter(|s| !s.is_empty());
-                                let rarity_raw = item
-                                    .get("rarity")
-                                    .and_then(|v| v.as_str())
-                                    .unwrap_or("kSilver");
-                                let rarity = match rarity_raw {
-                                    "kPrismatic" => Some("prismatic".to_string()),
-                                    "kGold" => Some("gold".to_string()),
-                                    _ => Some("silver".to_string()),
-                                };
-                                let icon_url = item
-                                    .get("augmentSmallIconPath")
-                                    .and_then(|v| v.as_str())
-                                    .map(|p| {
-                                        let lower = p.to_lowercase();
-                                        let trimmed = lower
-                                            .trim_start_matches("/lol-game-data/assets/")
-                                            .trim_start_matches('/');
-                                        format!(
-                                            "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/{}",
-                                            trimmed
-                                        )
-                                    });
-                                let name = name_es.clone().unwrap_or_else(|| api_name.clone());
-                                mapa.insert(
-                                    id,
-                                    AumentoCatalogo {
-                                        id,
-                                        key: api_name,
-                                        name,
-                                        name_es,
-                                        desc: None,
-                                        desc_es,
-                                        rarity,
-                                        icon_url,
-                                    },
-                                );
-                            }
-                            if !mapa.is_empty() {
-                                break;
                             }
                         }
                     }
@@ -543,7 +684,8 @@ impl ServicioAumentosModo {
                                     id,
                                     key: api_name,
                                     name,
-                                    name_es,
+                                    name_es: name_es.clone(),
+                                    name_es_mx: name_es,
                                     desc: None,
                                     desc_es,
                                     rarity,
@@ -563,5 +705,26 @@ impl ServicioAumentosModo {
         }
 
         mapa
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_sentinel_170_no_es_tier_s() {
+        let catalogo: Vec<AumentoCatalogo> = serde_json::from_str(CATALOGO_AUMENTOS_RAW).unwrap();
+        let texto = r#"LolListAramAugments(45,Data([Augment(1026,"No parpadees",5,170,0),Augment(1062,"Omnialma",3,88.78,0.19)]))"#;
+        let parsed = parsear_mcp_aumentos_texto(texto, &catalogo).unwrap();
+        assert_eq!(parsed.len(), 2);
+
+        let sin_muestra = parsed.iter().find(|a| a.id == 1026).unwrap();
+        assert_eq!(sin_muestra.tier.as_deref(), Some("D"));
+        assert_eq!(sin_muestra.win_rate, None);
+
+        let valido = parsed.iter().find(|a| a.id == 1062).unwrap();
+        assert_eq!(valido.tier.as_deref(), Some("S"));
+        assert_eq!(valido.win_rate, Some(88.78));
     }
 }

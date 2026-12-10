@@ -295,11 +295,11 @@ export function OverlayApp() {
     return null;
   }
 
-  // Posiciones calibradas exactas en el hueco oscuro inferior de cada carta (sobre el canvas puro del juego)
+  // Posiciones calibradas en el borde superior de cada carta (sobre el canvas puro del juego sin tapar texto ni reroll)
   const cardPositions = [
-    { left: '29.5%', top: '58.8%', index: 1 as const },
-    { left: '50.0%', top: '58.8%', index: 2 as const },
-    { left: '70.5%', top: '58.8%', index: 3 as const },
+    { left: '30.8%', top: '23.0%', index: 1 as const },
+    { left: '50.0%', top: '23.0%', index: 2 as const },
+    { left: '69.2%', top: '23.0%', index: 3 as const },
   ];
 
   const champDisplayName = champion?.name || state.championName || 'Campeón';
@@ -320,7 +320,7 @@ export function OverlayApp() {
           const slotData = cardSlots[i];
           const leftPct = slotData?.posXPct ? `${slotData.posXPct}%` : pos.left;
           const topPct = slotData?.posYPct ? `${slotData.posYPct}%` : pos.top;
-          const displayName = card.nameEs || card.name;
+          const displayName = card.nameEsMx || card.nameEs || card.name;
           const isBest = bestCardIndex === pos.index;
 
           return (
@@ -336,7 +336,7 @@ export function OverlayApp() {
             >
               {isBest && (
                 <div
-                  className="px-2.5 py-0.5 bg-[#00E5FF] text-[#030814] text-[10px] font-black tracking-widest uppercase border border-white/80 shadow-[0_0_12px_rgba(0,229,255,0.85)]"
+                  className="px-2.5 py-0.5 bg-[#00E5FF] text-[#030814] text-[10px] font-black tracking-widest uppercase border border-white/90 shadow-[0_0_12px_rgba(0,229,255,0.85)]"
                   style={{ clipPath: 'polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%)' }}
                 >
                   ★ MEJOR OPCIÓN ({champDisplayName})
@@ -344,10 +344,10 @@ export function OverlayApp() {
               )}
 
               <div
-                className={`flex items-center gap-2 px-3 py-1.5 rounded border backdrop-blur-md ${
+                className={`flex items-center gap-2 px-3 py-1.5 rounded border ${
                   isBest
-                    ? 'bg-[#04142E]/95 border-[#00E5FF] shadow-[0_0_16px_rgba(0,229,255,0.45)]'
-                    : 'bg-[#030B1B]/90 border-[#1D4E9E]/80 shadow-[0_2px_10px_rgba(0,0,0,0.8)]'
+                    ? 'bg-[#041028]/95 border-[#00E5FF] shadow-[0_0_16px_rgba(0,229,255,0.45)]'
+                    : 'bg-[#041028]/92 border-[#1D4E9E]/90 shadow-[0_2px_10px_rgba(0,0,0,0.85)]'
                 }`}
               >
                 <TierShield tier={(card.tier || 'B') as TierBadge} />
@@ -356,9 +356,9 @@ export function OverlayApp() {
                     <span className="text-[15px] font-black text-white leading-none">
                       Tier {card.tier || 'B'}
                     </span>
-                    {typeof card.winRate === 'number' && card.winRate > 0 && (
+                    {typeof card.winRate === 'number' && card.winRate > 0 && card.winRate <= 100 && (
                       <span className="text-[11px] font-extrabold text-[#00E5FF] leading-none">
-                        {card.winRate.toFixed(1)}%
+                        Score {card.winRate.toFixed(1)}
                       </span>
                     )}
                   </div>
@@ -378,8 +378,7 @@ export function OverlayApp() {
       {/* MINI-HUD COMPACTO P3R (visible con Ctrl+Shift+O cuando aún no aparecen las 3 cartas en pantalla) */}
       {cantidadCartasReconocidas < 2 && (
         <div
-          className="pointer-events-none absolute top-4 right-4 w-[340px] bg-[#040D1E]/92 border-l-4 border-[#00E5FF] border-t border-r border-b border-[#194A94] shadow-[0_8px_28px_rgba(0,0,0,0.85)] text-white p-3 z-50"
-          style={{ backdropFilter: 'blur(8px)' }}
+          className="pointer-events-none absolute top-4 right-4 w-[340px] bg-[#041028]/95 border-l-4 border-[#FF1E56] border-t border-r border-b border-[#194A94] shadow-[0_8px_28px_rgba(0,0,0,0.9)] text-white p-3 z-50"
         >
           <div className="flex items-center justify-between border-b border-[#184282]/80 pb-2 mb-2">
             <div>
@@ -406,11 +405,11 @@ export function OverlayApp() {
                     <TierShield tier={(aug.tier || 'B') as TierBadge} />
                     <div className="min-w-0">
                       <div className="text-xs font-bold text-white truncate">
-                        {aug.nameEs || aug.name}
+                        {aug.nameEsMx || aug.nameEs || aug.name}
                       </div>
                       <div className="flex items-center gap-1.5 mt-0.5">
                         {aug.rarity && <RarityTag rarity={aug.rarity} />}
-                        {typeof aug.winRate === 'number' && aug.winRate > 0 ? (
+                        {typeof aug.winRate === 'number' && aug.winRate > 0 && aug.winRate <= 100 ? (
                           <span className="text-[10px] font-bold text-[#00E5FF]">
                             Score OP.GG: {aug.winRate.toFixed(1)}
                           </span>

@@ -159,16 +159,17 @@ impl ClientePartidaVivo {
             .and_then(|d| d.game_mode.as_deref())
             .unwrap_or("");
 
-        let modo_normalizado = match modo_crudo.to_uppercase().as_str() {
-            "CHERRY" | "ARENA" => Some("arena".to_string()),
-            "KIWI" | "ARAM_MAYHEM" | "MAYHEM" | "ARAM" => Some("aram_mayhem".to_string()),
-            _ => {
-                if modo_crudo.is_empty() {
-                    None
-                } else {
-                    Some(modo_crudo.to_lowercase())
-                }
-            }
+        let modo_upper = modo_crudo.to_uppercase();
+        let modo_normalizado = if modo_upper.contains("CHERRY") || modo_upper.contains("ARENA") {
+            Some("arena".to_string())
+        } else if modo_upper.contains("KIWI") || modo_upper.contains("MAYHEM") {
+            Some("aram_mayhem".to_string())
+        } else if modo_upper == "ARAM" {
+            Some("aram".to_string())
+        } else if modo_crudo.is_empty() {
+            None
+        } else {
+            Some(modo_crudo.to_lowercase())
         };
 
         InstantaneaPartida {

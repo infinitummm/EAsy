@@ -1,8 +1,22 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { MetaLaneChampion, Role, AppSettings } from '../../shared/types';
-import { getChampionName, getChampionIconUrl } from '../../shared/champions';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import {
+  MetaLaneChampion,
+  Role,
+  AppSettings,
+  OpGgCounterEntry,
+  OpGgSynergyEntry,
+} from '../../shared/types';
+import { ALL_CHAMPIONS, getChampionName, getChampionIconUrl } from '../../shared/champions';
+import { getChampionArchetypeRole } from '../../shared/roleDetection';
+import { computeTeamCounterPicks, type TeamCounterCandidate } from '../../shared/teamCounterEngine';
+import {
+  fetchMerakiChampionProfiles,
+  getLiveMetaSourcesStatus,
+  type LiveMetaSourcesStatus,
+  type MerakiChampionProfile,
+} from '../../shared/realTimeMeta';
 import { OpGgClient } from '../../main/opgg/OpGgClient';
-import { Ban, Sparkles, RefreshCw, ShieldAlert, Check, Plus, Flame, Swords, Search } from 'lucide-react';
+import { Ban, Sparkles, RefreshCw, Check, Plus, Flame, Swords, Search, X, ShieldAlert } from 'lucide-react';
 
 interface MetaSuggestionsPanelProps {
   initialRole?: Role;
@@ -12,11 +26,20 @@ interface MetaSuggestionsPanelProps {
   isMyBanTurn?: boolean;
   isMyPickTurn?: boolean;
   revealedEnemies?: Array<{ championId: number; championName?: string; role: Role }>;
+  revealedAllies?: Array<{ championId: number; championName?: string; role: Role }>;
+  bannedIds?: number[];
+  pickableIds?: number[];
+  opggLiveCounters?: Record<number, OpGgCounterEntry[]>;
+  opggStrongCounters?: Record<number, OpGgCounterEntry[]>;
+  allySynergies?: Record<number, OpGgSynergyEntry[]>;
   onHoverChampion?: (championId: number) => void;
   onBanChampion?: (championId: number, lock?: boolean) => void;
   onInspectChampionBuild?: (championId: number, role: Role) => void;
   patchVersion?: string;
+  displayPatch?: string;
 }
+
+const QUICK_SIM_ENEMY_IDS = [122, 238, 54, 103, 222, 64, 412, 89];
 
 const ROLE_LABELS: Record<Role, string> = {
   TOP: 'TOP (Superior)',
@@ -39,19 +62,43 @@ export const MetaSuggestionsPanel: React.FC<MetaSuggestionsPanelProps> = ({
   isMyBanTurn = false,
   isMyPickTurn = false,
   revealedEnemies = [],
+  revealedAllies = [],
+  bannedIds = [],
+  pickableIds = [],
+  opggLiveCounters = {},
+  opggStrongCounters = {},
+  allySynergies = {},
   onHoverChampion,
   onBanChampion,
   onInspectChampionBuild,
-  patchVersion = '16.23.1',
+  patchVersion = '16.24.1',
+  displayPatch = '26.24',
 }) => {
   const [selectedRole, setSelectedRole] = useState<Role>(
     initialRole && initialRole !== 'FILL' ? initialRole : 'MIDDLE'
   );
-  const [suggestionMode, setSuggestionMode] = useState<'ban' | 'pick'>('ban');
+  const [suggestionMode, setSuggestionMode] = useState<'ban' | 'pick'>(
+    revealedEnemies.length > 0 ? 'pick' : 'ban'
+  );
   const [metaByRole, setMetaByRole] = useState<Record<Role, MetaLaneChampion[]> | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
   const [actionFeedback, setActionFeedback] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState<string>('');
+
+  // Simulador interactivo de equipo enemigo (hasta 5 rivales)
+  const [simulatedEnemies, setSimulatedEnemies] = useState<
+    Array<{ championId: number; championName: string; role: Role }>
+  >([]);
+  const [simSearch, setSimSearch] = useState<string>('');
+  const [simEnemyRole, setSimEnemyRole] = useState<Role>('TOP');
+  const [localOpggCounters, setLocalOpggCounters] = useState<Record<number, OpGgCounterEntry[]>>({});
+  const [localOpggStrongCounters, setLocalOpggStrongCounters] = useState<Record<number, OpGgCounterEntry[]>>({});
+  const [loadingSimCounterId, setLoadingSimCounterId] = useState<number | null>(null);
+  const [merakiProfiles, setMerakiProfiles] = useState<Record<number, MerakiChampionProfile>>({});
+  const [liveSourcesStatus, setLiveSourcesStatus] = useState<LiveMetaSourcesStatus>(() =>
+    getLiveMetaSourcesStatus()
+  );
+  const fetchedSimKeysRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     if (initialRole && initialRole !== 'FILL' && initialRole !== selectedRole) {
@@ -70,6 +117,7 @@ export const MetaSuggestionsPanel: React.FC<MetaSuggestionsPanelProps> = ({
         data = await fallbackOpggClient.getLaneMetaChampions(forceRefresh);
       }
       setMetaByRole(data);
+      setLiveSourcesStatus(getLiveMetaSourcesStatus());
     } catch {
       const fallback = await fallbackOpggClient.getLaneMetaChampions(false);
       setMetaByRole(fallback);
@@ -80,7 +128,109 @@ export const MetaSuggestionsPanel: React.FC<MetaSuggestionsPanelProps> = ({
 
   useEffect(() => {
     loadMetaChampions(false);
+    const apiAny = window.api as any;
+    const loadMeraki = async () => {
+      try {
+        const profs =
+          apiAny && typeof apiAny.getMerakiProfiles === 'function'
+            ? await apiAny.getMerakiProfiles(false)
+            : await fetchMerakiChampionProfiles(false);
+        if (profs) setMerakiProfiles(profs);
+      } catch {
+        // fallback estático
+      } finally {
+        setLiveSourcesStatus(getLiveMetaSourcesStatus());
+      }
+    };
+    loadMeraki();
   }, []);
+
+  const fetchCountersForEnemy = async (championId: number, enemyRole: Role) => {
+    const elo = settings?.opggTier || 'emerald_plus';
+    const key = `${championId}:${enemyRole}:${elo}`;
+    if (fetchedSimKeysRef.current.has(key) || opggLiveCounters[championId]?.length) {
+      return;
+    }
+    fetchedSimKeysRef.current.add(key);
+    setLoadingSimCounterId(championId);
+    try {
+      const apiAny = window.api as any;
+      const data =
+        apiAny && typeof apiAny.getOpGgMatchup === 'function'
+          ? await apiAny.getOpGgMatchup({
+              championId,
+              role: enemyRole,
+              patch: displayPatch,
+              elo,
+              viewMode: 'general',
+            })
+          : await fallbackOpggClient.getChampionAnalysis({
+              championId,
+              role: enemyRole,
+              elo,
+              patch: displayPatch,
+            });
+      if (data?.counters?.length) {
+        setLocalOpggCounters((prev) => ({ ...prev, [championId]: data.counters! }));
+      }
+      if (data?.strongCounters?.length) {
+        setLocalOpggStrongCounters((prev) => ({ ...prev, [championId]: data.strongCounters! }));
+      }
+      setLiveSourcesStatus(getLiveMetaSourcesStatus());
+    } catch {
+      // El motor de counter sigue funcionando con matriz táctica de clases
+    } finally {
+      setLoadingSimCounterId((prev) => (prev === championId ? null : prev));
+    }
+  };
+
+  const handleAddSimulatedEnemy = (championId: number, explicitRole?: Role) => {
+    if (simulatedEnemies.length >= 5) {
+      showToast('El simulador admite máximo 5 campeones enemigos.');
+      return;
+    }
+    if (simulatedEnemies.some((e) => e.championId === championId)) {
+      return;
+    }
+    const inferredRole = explicitRole || getChampionArchetypeRole(championId) || simEnemyRole;
+    const champName = getChampionName(championId);
+    setSimulatedEnemies((prev) => [...prev, { championId, championName: champName, role: inferredRole }]);
+    setSimSearch('');
+    if (suggestionMode !== 'pick') {
+      setSuggestionMode('pick');
+    }
+    fetchCountersForEnemy(championId, inferredRole);
+  };
+
+  const handleRemoveSimulatedEnemy = (championId: number) => {
+    setSimulatedEnemies((prev) => prev.filter((e) => e.championId !== championId));
+  };
+
+  const effectiveEnemies = useMemo(() => {
+    return revealedEnemies.length > 0 ? revealedEnemies : simulatedEnemies;
+  }, [revealedEnemies, simulatedEnemies]);
+
+  const mergedOpggCounters = useMemo(() => {
+    return { ...localOpggCounters, ...opggLiveCounters };
+  }, [localOpggCounters, opggLiveCounters]);
+
+  const mergedOpggStrongCounters = useMemo(() => {
+    return { ...localOpggStrongCounters, ...opggStrongCounters };
+  }, [localOpggStrongCounters, opggStrongCounters]);
+
+  const simCandidatePool = useMemo(() => {
+    const addedSet = new Set(simulatedEnemies.map((e) => e.championId));
+    const q = simSearch.trim().toLowerCase();
+    if (!q) {
+      return QUICK_SIM_ENEMY_IDS.filter((id) => !addedSet.has(id)).map((id) => ({
+        id,
+        name: getChampionName(id),
+      }));
+    }
+    return ALL_CHAMPIONS.filter(
+      (c) => !addedSet.has(c.id) && (c.name.toLowerCase().includes(q) || c.key.toLowerCase().includes(q))
+    ).slice(0, 8);
+  }, [simSearch, simulatedEnemies]);
 
   const roleChampions = useMemo(() => {
     if (!metaByRole) return [];
@@ -99,10 +249,78 @@ export const MetaSuggestionsPanel: React.FC<MetaSuggestionsPanelProps> = ({
     });
   }, [roleChampions, suggestionMode]);
 
+  // Motor adaptativo cuando hay enemigos revelados o simulados en modo Pick
+  const teamCounterResult = useMemo(() => {
+    if (suggestionMode !== 'pick' || effectiveEnemies.length === 0 || roleChampions.length === 0) {
+      return null;
+    }
+    const rolePrefsObj = (settings?.autoChampSelect?.rolePreferences?.[selectedRole] as any) || {};
+    const prefIds: number[] = rolePrefsObj.preferredChampions || rolePrefsObj.picks || [];
+    return computeTeamCounterPicks({
+      myRole: selectedRole,
+      revealedEnemies: effectiveEnemies,
+      revealedAllies,
+      bannedIds,
+      pickableIds,
+      metaChampionsForRole: roleChampions,
+      opggLiveCounters: mergedOpggCounters,
+      opggStrongCounters: mergedOpggStrongCounters,
+      allySynergies,
+      merakiProfiles,
+      preferredChampionIds: prefIds,
+      limit: 6,
+    });
+  }, [
+    suggestionMode,
+    effectiveEnemies,
+    roleChampions,
+    selectedRole,
+    revealedAllies,
+    bannedIds,
+    pickableIds,
+    mergedOpggCounters,
+    mergedOpggStrongCounters,
+    allySynergies,
+    merakiProfiles,
+    settings?.autoChampSelect?.rolePreferences,
+  ]);
+
+  const counterCandidateMap = useMemo(() => {
+    const map = new Map<number, TeamCounterCandidate>();
+    if (teamCounterResult) {
+      for (const c of teamCounterResult.candidates) {
+        map.set(c.championId, c);
+      }
+    }
+    return map;
+  }, [teamCounterResult]);
+
   // Top 6 sugerencias principales para las tarjetas derechas (#1 Suggestion .. #6 Suggestion)
   const topSixSuggestions = useMemo(() => {
+    if (suggestionMode === 'pick' && teamCounterResult && teamCounterResult.candidates.length > 0) {
+      return teamCounterResult.candidates.map((cand) => {
+        const meta = roleChampions.find((r) => r.championId === cand.championId);
+        return (
+          meta || {
+            championId: cand.championId,
+            championName: cand.championName,
+            role: selectedRole,
+            tier: cand.metaTier,
+            rank: 1,
+            trendDelta: cand.trendDelta,
+            winRate: cand.metaWinRate,
+            pickRate: 0.05,
+            banRate: 0.02,
+            kda: 2.3,
+            play: cand.metaPlay,
+            win: Math.round(cand.metaPlay * cand.metaWinRate),
+            banScore: 50,
+          }
+        );
+      });
+    }
     return sortedTierList.slice(0, 6);
-  }, [sortedTierList]);
+  }, [suggestionMode, teamCounterResult, roleChampions, selectedRole, sortedTierList]);
 
   const filteredTierList = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -265,10 +483,19 @@ export const MetaSuggestionsPanel: React.FC<MetaSuggestionsPanelProps> = ({
           </div>
         </div>
 
-        <div className="flex items-center space-x-3">
-          <span className="text-[11px] font-mono text-[#7E9BB8]">
-            Fuente: <strong className="text-[#00E5FF]">OP.GG Meta Tier List (Esmeralda+)</strong>
-          </span>
+        <div className="flex flex-wrap items-center gap-3">
+          <div
+            className="px-2.5 py-1 bg-[#030814] border border-[#184282] text-[10px] font-mono flex items-center space-x-2"
+            title="Fuentes de datos en tiempo real activas"
+          >
+            <span className="w-2 h-2 bg-[#00E676] transform rotate-45 inline-block" />
+            <span className="text-[#C6F8FF] font-bold">
+              {liveSourcesStatus.summaryLabel}
+            </span>
+            <span className="text-[#7E9BB8] hidden sm:inline">
+              (OP.GG · Meraki · DDragon)
+            </span>
+          </div>
           <button
             type="button"
             onClick={() => loadMetaChampions(true)}
@@ -280,6 +507,109 @@ export const MetaSuggestionsPanel: React.FC<MetaSuggestionsPanelProps> = ({
           </button>
         </div>
       </div>
+
+      {/* Simulador Interactivo de Equipo Enemigo (Counter de Team) fuera de Champ Select */}
+      {revealedEnemies.length === 0 && (
+        <div className="bg-[#050E20] border-2 border-[#184282] p-4 p3r-bevel p3r-shadow-hard space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center space-x-2">
+              <ShieldAlert className="w-4 h-4 text-[#FF2352]" />
+              <h3 className="text-xs font-black uppercase tracking-wider text-white font-p3r-head">
+                Simulador de Equipo Enemigo (Counter de Team)
+              </h3>
+              <span className="text-[10px] font-mono text-[#1CE8FF] bg-[#030814] border border-[#184282] px-2 py-0.5">
+                {simulatedEnemies.length}/5 rivales
+              </span>
+            </div>
+            {simulatedEnemies.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setSimulatedEnemies([])}
+                className="text-[11px] font-mono text-[#FF8A9B] hover:text-white cursor-pointer"
+              >
+                Limpiar equipo
+              </button>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center bg-[#030814] border border-[#184282] px-2.5 py-1.5 space-x-2 min-w-[220px] flex-1 max-w-sm">
+              <Search className="w-3.5 h-3.5 text-[#7DA8D6]" />
+              <input
+                type="text"
+                value={simSearch}
+                onChange={(e) => setSimSearch(e.target.value)}
+                placeholder="Añadir enemigo (ej. Darius, Zed, Jinx)..."
+                className="w-full bg-transparent text-xs text-white placeholder-[#5B7FA8] focus:outline-none font-mono"
+              />
+            </div>
+
+            <select
+              value={simEnemyRole}
+              onChange={(e) => setSimEnemyRole(e.target.value as Role)}
+              aria-label="Rol del enemigo simulado"
+              className="bg-[#030814] border border-[#184282] text-xs font-mono text-[#C6F8FF] px-2.5 py-1.5 focus:outline-none"
+            >
+              {SELECTABLE_ROLES.map((r) => (
+                <option key={r} value={r}>
+                  Rol: {ROLE_LABELS[r].split(' ')[0]}
+                </option>
+              ))}
+            </select>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              {simCandidatePool.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  disabled={simulatedEnemies.length >= 5}
+                  onClick={() => handleAddSimulatedEnemy(c.id)}
+                  className="inline-flex items-center space-x-1.5 px-2 py-1 bg-[#081736] hover:bg-[#0B5CFF] border border-[#184282] hover:border-white text-[11px] font-bold text-white transition cursor-pointer disabled:opacity-40"
+                >
+                  <img
+                    src={getChampionIconUrl(c.id, patchVersion)}
+                    alt={c.name}
+                    className="w-4 h-4 object-cover"
+                  />
+                  <span>{c.name}</span>
+                  <Plus className="w-3 h-3 text-[#1CE8FF]" />
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {simulatedEnemies.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-[#184282]/60">
+              <span className="text-[10px] font-mono uppercase text-[#7E9BB8]">Equipo rival simulado:</span>
+              {simulatedEnemies.map((enemy) => (
+                <span
+                  key={enemy.championId}
+                  className="inline-flex items-center space-x-1.5 bg-[#210914] border border-[#FF2352] px-2.5 py-1 text-xs text-white font-bold"
+                >
+                  <img
+                    src={getChampionIconUrl(enemy.championId, patchVersion)}
+                    alt={enemy.championName}
+                    className="w-4 h-4 object-cover"
+                  />
+                  <span>{enemy.championName}</span>
+                  <span className="text-[10px] font-mono text-[#FFE277]">({enemy.role})</span>
+                  {loadingSimCounterId === enemy.championId && (
+                    <RefreshCw className="w-3 h-3 animate-spin text-[#1CE8FF]" />
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveSimulatedEnemy(enemy.championId)}
+                    className="text-[#FF8A9B] hover:text-white ml-1 cursor-pointer"
+                    aria-label={`Quitar ${enemy.championName}`}
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Notificación de acción */}
       {actionFeedback && (
@@ -357,8 +687,21 @@ export const MetaSuggestionsPanel: React.FC<MetaSuggestionsPanelProps> = ({
                     </div>
 
                     <div className="min-w-0">
-                      <div className="text-sm font-black text-white group-hover:text-[#00E5FF] transition truncate">
-                        {champ.championName}
+                      <div className="flex items-center space-x-1.5">
+                        <span className="text-sm font-black text-white group-hover:text-[#00E5FF] transition truncate">
+                          {champ.championName}
+                        </span>
+                        {typeof champ.trendDelta === 'number' && champ.trendDelta !== 0 && (
+                          <span
+                            className={`text-[10px] font-mono font-black px-1 border ${
+                              champ.trendDelta > 0
+                                ? 'text-[#00E676] border-[#00E676]/40 bg-[#031A12]'
+                                : 'text-[#FF5C7C] border-[#FF2352]/40 bg-[#210914]'
+                            }`}
+                          >
+                            {champ.trendDelta > 0 ? `↑${champ.trendDelta}` : `↓${Math.abs(champ.trendDelta)}`}
+                          </span>
+                        )}
                       </div>
                       <div className="flex items-center space-x-2 mt-0.5">
                         {/* Insignia de Tier 1 / 2 / 3 */}
@@ -482,25 +825,51 @@ export const MetaSuggestionsPanel: React.FC<MetaSuggestionsPanelProps> = ({
               </p>
             </div>
 
-            {revealedEnemies.length > 0 && suggestionMode === 'pick' && (
-              <div className="mb-4 bg-[#030814] border border-[#00E5FF] p-3 p3r-cut-tr flex flex-wrap items-center justify-between gap-2 text-xs">
-                <div className="flex items-center space-x-2">
-                  <Swords className="w-4 h-4 text-[#00E5FF]" />
-                  <span className="text-white font-bold font-p3r-head uppercase">
-                    Rivales detectados en partida:
-                  </span>
-                  <div className="flex flex-wrap items-center gap-1.5 ml-1">
-                    {revealedEnemies.map((e) => (
-                      <span key={e.championId} className="inline-flex items-center space-x-1 bg-[#050E20] border border-[#16335F] px-2 py-0.5 text-[11px] text-[#00E5FF]">
-                        <img src={getChampionIconUrl(e.championId, patchVersion)} alt={e.championName || ''} className="w-3.5 h-3.5 rounded-full" />
-                        <span>{e.championName || getChampionName(e.championId)} ({e.role})</span>
+            {effectiveEnemies.length > 0 && suggestionMode === 'pick' && (
+              <div className="mb-4 bg-[#030814] border border-[#00E5FF] p-3 p3r-cut-tr space-y-2 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center space-x-2">
+                    <Swords className="w-4 h-4 text-[#00E5FF]" />
+                    <span className="text-white font-bold font-p3r-head uppercase">
+                      {revealedEnemies.length > 0 ? 'Rivales detectados en partida:' : 'Análisis de composición rival:'}
+                    </span>
+                    <div className="flex flex-wrap items-center gap-1.5 ml-1">
+                      {effectiveEnemies.map((e) => (
+                        <span key={e.championId} className="inline-flex items-center space-x-1 bg-[#050E20] border border-[#16335F] px-2 py-0.5 text-[11px] text-[#00E5FF]">
+                          <img src={getChampionIconUrl(e.championId, patchVersion)} alt={e.championName || ''} className="w-3.5 h-3.5 rounded-full" />
+                          <span>{e.championName || getChampionName(e.championId)} ({e.role})</span>
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                  {teamCounterResult && (
+                    <span className="text-[10px] text-[#00E676] font-mono font-bold">
+                      Motor Adaptativo ({teamCounterResult.liveCountersUsedCount} counters OP.GG)
+                    </span>
+                  )}
+                </div>
+
+                {teamCounterResult && (
+                  <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-[#184282]/50 text-[10px] font-mono">
+                    <span className="px-1.5 py-0.5 bg-[#081736] border border-[#184282] text-[#FFE277]">
+                      AD:{teamCounterResult.enemyThreatProfile.adCount}
+                    </span>
+                    <span className="px-1.5 py-0.5 bg-[#081736] border border-[#184282] text-[#1CE8FF]">
+                      AP:{teamCounterResult.enemyThreatProfile.apCount}
+                    </span>
+                    <span className="px-1.5 py-0.5 bg-[#081736] border border-[#184282] text-[#00E676]">
+                      Tanques:{teamCounterResult.enemyThreatProfile.tankCount}
+                    </span>
+                    <span className="px-1.5 py-0.5 bg-[#081736] border border-[#184282] text-[#FF8A9B]">
+                      Dive:{teamCounterResult.enemyThreatProfile.assassinDiveCount}
+                    </span>
+                    {teamCounterResult.enemyThreatProfile.summaryTags.map((tag) => (
+                      <span key={tag} className="px-2 py-0.5 bg-[#FF2352]/15 border border-[#FF2352]/40 text-[#FF8A9B] font-bold">
+                        {tag}
                       </span>
                     ))}
                   </div>
-                </div>
-                <span className="text-[10px] text-[#7E9BB8] font-mono">
-                  Sugerencias optimizadas para confrontación
-                </span>
+                )}
               </div>
             )}
 
@@ -509,6 +878,7 @@ export const MetaSuggestionsPanel: React.FC<MetaSuggestionsPanelProps> = ({
                 const badge = getTierBadgeStyle(champ.tier);
                 const isFav = favoriteIds.includes(champ.championId);
                 const isFirst = idx === 0;
+                const counterData = suggestionMode === 'pick' ? counterCandidateMap.get(champ.championId) : undefined;
 
                 return (
                   <div
@@ -523,6 +893,26 @@ export const MetaSuggestionsPanel: React.FC<MetaSuggestionsPanelProps> = ({
                           : 'border-[#184282] hover:border-[#1CE8FF]'
                     }`}
                   >
+                    {/* Badge superior de Team Score en modo counter adaptativo */}
+                    {counterData && (
+                      <div className="w-full flex items-center justify-between mb-2">
+                        <span className="text-[10px] font-mono font-black px-2 py-0.5 bg-[#1CE8FF] text-[#020A1B] border border-white">
+                          TEAM SCORE {counterData.totalScore}
+                        </span>
+                        {counterData.trendDelta !== 0 && (
+                          <span
+                            className={`text-[10px] font-mono font-black px-1.5 py-0.5 border ${
+                              counterData.trendDelta > 0
+                                ? 'text-[#00E676] border-[#00E676]/40 bg-[#031A12]'
+                                : 'text-[#FF5C7C] border-[#FF2352]/40 bg-[#210914]'
+                            }`}
+                          >
+                            {counterData.trendDelta > 0 ? `↑${counterData.trendDelta}` : `↓${Math.abs(counterData.trendDelta)}`}
+                          </span>
+                        )}
+                      </div>
+                    )}
+
                     {/* Retrato del Campeón con Borde y Badge de Tier P3R */}
                     <div className="relative mb-3">
                       <div
@@ -558,15 +948,44 @@ export const MetaSuggestionsPanel: React.FC<MetaSuggestionsPanelProps> = ({
                         isFirst ? 'text-[#F5A623]' : 'text-[#7E9BB8]'
                       }`}
                     >
-                      #{idx + 1} Suggestion
+                      #{idx + 1} {counterData ? 'Counter Adaptativo' : 'Suggestion'}
                     </span>
 
                     {/* Estadísticas Resumidas */}
-                    <div className="flex items-center justify-center space-x-2 mt-2 mb-4 text-[11px] font-mono">
+                    <div className="flex items-center justify-center space-x-2 mt-2 mb-3 text-[11px] font-mono">
                       <span className="text-[#00E676] font-bold">{toPct(champ.winRate).toFixed(1)}% WR</span>
                       <span className="text-[#4A627E]">•</span>
                       <span className="text-[#94A3B8]">{(champ.play || 0).toLocaleString()} part.</span>
                     </div>
+
+                    {/* Chips de counters por enemigo y razones tácticas */}
+                    {counterData && (
+                      <div className="w-full space-y-2 mb-3 text-left">
+                        {counterData.counteredEnemies.length > 0 && (
+                          <div className="flex flex-wrap justify-center gap-1">
+                            {counterData.counteredEnemies.slice(0, 3).map((ce) => (
+                              <span
+                                key={`${ce.enemyChampionId}-${ce.source}`}
+                                className={`px-1.5 py-0.5 text-[10px] font-mono font-bold border ${
+                                  ce.source === 'opgg_live'
+                                    ? 'bg-[#031A12] border-[#00E676]/50 text-[#00E676]'
+                                    : 'bg-[#081736] border-[#1CE8FF]/40 text-[#C6F8FF]'
+                                }`}
+                              >
+                                vs {ce.enemyChampionName} {(ce.winRate * 100).toFixed(1)}%
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                        {counterData.compReasons.length > 0 && (
+                          <div className="bg-[#030814] border border-[#184282] p-2 text-[10px] text-[#CBD5E1] space-y-0.5">
+                            {counterData.compReasons.slice(0, 2).map((r, rIdx) => (
+                              <p key={rIdx} className="leading-snug">• {r}</p>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
 
                     {/* Botón Principal: Ban / Pick */}
                     <div className="w-full space-y-2 mt-auto">

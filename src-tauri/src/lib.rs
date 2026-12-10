@@ -632,6 +632,7 @@ pub fn run() {
             ai_get_grounding_quota,
             opgg_get_matchup,
             opgg_mcp_raw_call,
+            http_get_public_json,
             ai_get_matchup_advice,
             ai_get_draft_recommendations,
             ai_validate_key,

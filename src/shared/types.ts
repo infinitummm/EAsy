@@ -401,6 +401,8 @@ export interface MetaLaneChampion {
   tier: number; // 1 = S+ / Tier 1, 2 = A / Tier 2, 3 = B / Tier 3, 4 = C, 5 = D
   rank: number;
   rankPrev?: number;
+  rankPrevPatch?: number;
+  trendDelta?: number;
   winRate: number; // 0 a 1 (ej. 0.524 = 52.4%)
   pickRate: number; // 0 a 1
   banRate: number; // 0 a 1
@@ -409,6 +411,27 @@ export interface MetaLaneChampion {
   play: number;
   win: number;
   banScore: number; // Índice compuesto para sugerencias de bloqueo
+}
+
+export interface OpGgCounterEntry {
+  championId: number;
+  championName: string;
+  winRate: number;
+  play: number;
+}
+
+export interface OpGgSynergyEntry {
+  championId: number;
+  championName: string;
+  position: Role;
+  synergyChampionId: number;
+  synergyChampionName: string;
+  synergyPosition: Role;
+  play: number;
+  win: number;
+  winRate: number;
+  score?: number;
+  scoreRank?: number;
 }
 
 export interface OpGgMatchupData {
@@ -434,7 +457,8 @@ export interface OpGgMatchupData {
   sampleSizeWarning?: string;
   opponentTip?: string;
   laneAdvantage?: string;
-  counters?: Array<{ championId: number; championName: string; winRate: number; play: number }>;
+  counters?: OpGgCounterEntry[];
+  strongCounters?: OpGgCounterEntry[];
   dataSourceType?: 'general_analysis' | 'lane_matchup';
   eloLabel?: string;
   buildVariants?: OpGgBuildVariant[];

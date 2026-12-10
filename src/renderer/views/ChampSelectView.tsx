@@ -1,5 +1,22 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { ChampSelectSession, ChampSelectPlayer, Role, AppSettings, RunePage } from '../../shared/types';
+import {
+  ChampSelectSession,
+  ChampSelectPlayer,
+  Role,
+  AppSettings,
+  RunePage,
+  OpGgCounterEntry,
+  OpGgSynergyEntry,
+  MetaLaneChampion,
+} from '../../shared/types';
+import { computeTeamCounterPicks } from '../../shared/teamCounterEngine';
+import {
+  fetchMerakiChampionProfiles,
+  getLiveMetaSourcesStatus,
+  type MerakiChampionProfile,
+  type LiveMetaSourcesStatus,
+} from '../../shared/realTimeMeta';
+import { OpGgClient } from '../../main/opgg/OpGgClient';
 import { DEFAULT_APP_SETTINGS } from '../../shared/constants';
 import { IPC_CHANNELS } from '../../shared/events';
 import { RolePreferencesEditor } from '../components/RolePreferencesEditor';
@@ -46,8 +63,8 @@ interface ChampSelectViewProps {
 export const ChampSelectView: React.FC<ChampSelectViewProps> = ({
   settings,
   onSaveSettings,
-  patchVersion = '16.23.1',
-  displayPatch = '26.23',
+  patchVersion = '16.24.1',
+  displayPatch = '26.24',
 }) => {
   const [session, setSession] = useState<ChampSelectSession | null>(null);
   const [activeTab, setActiveTab] = useState<'live' | 'suggestions' | 'builds' | 'preferences'>('live');
@@ -185,11 +202,56 @@ export const ChampSelectView: React.FC<ChampSelectViewProps> = ({
     return revealedEnemies[0] || null;
   }, [revealedEnemies, manualOpponentId, localRole]);
 
-  // Estado para los counters en vivo obtenidos de OP.GG MCP (Sin consumo de tokens IA)
-  const [opggLiveCounters, setOpggLiveCounters] = useState<
-    Record<number, Array<{ championId: number; championName: string; winRate: number; play: number }>>
-  >({});
-  const fetchedOpponentsRef = useRef<Set<number>>(new Set());
+  // Estado para los counters y sinergias en vivo obtenidos de OP.GG MCP (Sin consumo de tokens IA)
+  const [opggLiveCounters, setOpggLiveCounters] = useState<Record<number, OpGgCounterEntry[]>>({});
+  const [opggStrongCounters, setOpggStrongCounters] = useState<Record<number, OpGgCounterEntry[]>>({});
+  const [allySynergies, setAllySynergies] = useState<Record<number, OpGgSynergyEntry[]>>({});
+  const [metaByRole, setMetaByRole] = useState<Record<Role, MetaLaneChampion[]> | null>(null);
+  const [merakiProfiles, setMerakiProfiles] = useState<Record<number, MerakiChampionProfile>>({});
+  const [liveSourcesStatus, setLiveSourcesStatus] = useState<LiveMetaSourcesStatus>(() =>
+    getLiveMetaSourcesStatus()
+  );
+  const fetchedOpponentsRef = useRef<Set<string>>(new Set());
+  const fetchedAlliesRef = useRef<Set<string>>(new Set());
+
+  // Precargar Meta Tier List + Meraki Live Profiles al montar
+  useEffect(() => {
+    let active = true;
+    const apiAny = window.api as any;
+    const loadMeta = async () => {
+      try {
+        const data =
+          apiAny && typeof apiAny.getLaneMetaChampions === 'function'
+            ? await apiAny.getLaneMetaChampions(false)
+            : await new OpGgClient().getLaneMetaChampions(false);
+        if (active && data) {
+          setMetaByRole(data);
+          setLiveSourcesStatus(getLiveMetaSourcesStatus());
+        }
+      } catch {
+        // fallback silencioso
+      }
+    };
+    const loadMeraki = async () => {
+      try {
+        const profs =
+          apiAny && typeof apiAny.getMerakiProfiles === 'function'
+            ? await apiAny.getMerakiProfiles(false)
+            : await fetchMerakiChampionProfiles(false);
+        if (active && profs) {
+          setMerakiProfiles(profs);
+          setLiveSourcesStatus(getLiveMetaSourcesStatus());
+        }
+      } catch {
+        // fallback estático
+      }
+    };
+    loadMeta();
+    loadMeraki();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Estado y funciones de importación directa a League of Legends
   const [importStatus, setImportStatus] = useState<'idle' | 'importing' | 'success' | 'error'>('idle');
@@ -319,21 +381,80 @@ export const ChampSelectView: React.FC<ChampSelectViewProps> = ({
     session.myTeam.every((p) => (p.cellId === session.localPlayerCellId ? myChampionId > 0 : extractPlayerChampionId(p, session) > 0))
   );
 
-  // Consulta en vivo a OP.GG MCP durante el draft (CERO llamadas a Gemini)
-  useEffect(() => {
-    if (!session || !window.api?.getOpGgMatchup) return;
+  // Detección de aliados revelados (excluyendo jugador local)
+  const revealedAllies = useMemo(() => {
+    if (!session?.myTeam) return [];
+    return session.myTeam
+      .filter((p) => p.cellId !== session.localPlayerCellId)
+      .map((p) => {
+        const champId = extractPlayerChampionId(p, session);
+        if (champId <= 0) return null;
+        const pRole = detectPlayerRole(p, session, champId);
+        return {
+          cellId: p.cellId,
+          championId: champId,
+          championName: getChampionName(champId),
+          role: pRole,
+        };
+      })
+      .filter(Boolean) as Array<{ cellId: number; championId: number; championName: string; role: Role }>;
+  }, [session?.myTeam, session?.localPlayerCellId]);
 
-    session.theirTeam.forEach(async (p) => {
-      const champId = extractPlayerChampionId(p, session);
-      if (champId > 0 && !fetchedOpponentsRef.current.has(champId)) {
-        fetchedOpponentsRef.current.add(champId);
+  // Consolidar baneos de ambos equipos
+  const alliedTeamCellIds = new Set(session?.myTeam?.map((p) => p.cellId) || []);
+  const enemyTeamCellIds = new Set(session?.theirTeam?.map((p) => p.cellId) || []);
+
+  const actionAlliedBans: number[] = [];
+  const actionEnemyBans: number[] = [];
+
+  if (session?.actions) {
+    for (const round of session.actions) {
+      if (Array.isArray(round)) {
+        for (const act of round) {
+          if (act.type === 'ban' && act.completed && act.championId > 0) {
+            if (alliedTeamCellIds.has(act.actorCellId)) {
+              actionAlliedBans.push(act.championId);
+            } else if (enemyTeamCellIds.has(act.actorCellId)) {
+              actionEnemyBans.push(act.championId);
+            }
+          }
+        }
+      }
+    }
+  }
+
+  const alliedBans = Array.from(
+    new Set([...(session?.bans?.myTeamBans || []), ...actionAlliedBans])
+  ).filter((id) => typeof id === 'number' && id > 0);
+
+  const enemyBans = Array.from(
+    new Set([...(session?.bans?.theirTeamBans || []), ...actionEnemyBans])
+  ).filter((id) => typeof id === 'number' && id > 0);
+
+  const bannedIds = useMemo(() => [...alliedBans, ...enemyBans], [alliedBans.join(','), enemyBans.join(',')]);
+
+  // Consulta en vivo a OP.GG MCP durante el draft (CERO llamadas a Gemini):
+  // Counters para TODOS los enemigos revelados + Sinergias para TODOS los aliados revelados
+  useEffect(() => {
+    if (!session) return;
+    const apiAny = window.api as any;
+
+    if (apiAny?.getOpGgMatchup) {
+      session.theirTeam.forEach(async (p) => {
+        const champId = extractPlayerChampionId(p, session);
+        if (champId <= 0) return;
+        const pRole = detectPlayerRole(p, session, champId);
+        const dedupeKey = `${champId}:${pRole}:${settings.opggTier || 'emerald_plus'}`;
+        if (fetchedOpponentsRef.current.has(dedupeKey)) return;
+        fetchedOpponentsRef.current.add(dedupeKey);
+
         try {
-          const pRole = detectPlayerRole(p, session, champId);
-          const data = await window.api.getOpGgMatchup({
+          const data = await apiAny.getOpGgMatchup({
             championId: champId,
             role: pRole,
             patch: displayPatch,
             elo: settings.opggTier || 'emerald_plus',
+            viewMode: 'general',
           });
           if (data && Array.isArray(data.counters) && data.counters.length > 0) {
             setOpggLiveCounters((prev) => ({
@@ -341,12 +462,100 @@ export const ChampSelectView: React.FC<ChampSelectViewProps> = ({
               [champId]: data.counters,
             }));
           }
+          if (data && Array.isArray(data.strongCounters) && data.strongCounters.length > 0) {
+            setOpggStrongCounters((prev) => ({
+              ...prev,
+              [champId]: data.strongCounters,
+            }));
+          }
+          setLiveSourcesStatus(getLiveMetaSourcesStatus());
         } catch (err) {
           console.warn('[ChampSelectView] Error consultando counters OP.GG:', err);
         }
-      }
+      });
+    }
+
+    if (apiAny?.getChampionSynergies && localRole !== 'FILL') {
+      session.myTeam.forEach(async (p) => {
+        if (p.cellId === session.localPlayerCellId) return;
+        const allyId = extractPlayerChampionId(p, session);
+        if (allyId <= 0) return;
+        const allyRole = detectPlayerRole(p, session, allyId);
+        if (allyRole === localRole) return;
+        const synKey = `${allyId}:${allyRole}:${localRole}`;
+        if (fetchedAlliesRef.current.has(synKey)) return;
+        fetchedAlliesRef.current.add(synKey);
+
+        try {
+          const synergies = await apiAny.getChampionSynergies({
+            championId: allyId,
+            allyRole,
+            myRole: localRole,
+          });
+          if (Array.isArray(synergies) && synergies.length > 0) {
+            setAllySynergies((prev) => ({
+              ...prev,
+              [allyId]: synergies,
+            }));
+            setLiveSourcesStatus(getLiveMetaSourcesStatus());
+          }
+        } catch (err) {
+          console.warn('[ChampSelectView] Error consultando sinergias OP.GG:', err);
+        }
+      });
+    }
+  }, [session?.theirTeam, session?.myTeam, localRole, settings.opggTier, displayPatch]);
+
+  // Motor adaptativo de Counter de Equipo Completo
+  const effectiveEnemiesForScoring = useMemo(() => {
+    if (manualOpponentId && manualOpponentId > 0) {
+      const exists = revealedEnemies.some((e) => e.championId === manualOpponentId);
+      const prioritized = exists
+        ? revealedEnemies.map((e) =>
+            e.championId === manualOpponentId ? { ...e, role: localRole } : e
+          )
+        : [
+            { championId: manualOpponentId, championName: getChampionName(manualOpponentId), role: localRole },
+            ...revealedEnemies,
+          ];
+      return prioritized;
+    }
+    return revealedEnemies;
+  }, [revealedEnemies, manualOpponentId, localRole]);
+
+  const teamCounterResult = useMemo(() => {
+    if (!metaByRole) return null;
+    const targetRole: Role = localRole !== 'FILL' ? localRole : 'MIDDLE';
+    const lanePool = metaByRole[targetRole] || metaByRole.MIDDLE || [];
+    const prefIds = (settings?.autoChampSelect?.rolePreferences?.[targetRole] as any)?.preferredChampions || [];
+
+    return computeTeamCounterPicks({
+      myRole: targetRole,
+      revealedEnemies: effectiveEnemiesForScoring,
+      revealedAllies,
+      bannedIds,
+      pickableIds,
+      metaChampionsForRole: lanePool,
+      opggLiveCounters,
+      opggStrongCounters,
+      allySynergies,
+      merakiProfiles,
+      preferredChampionIds: prefIds,
+      limit: 3,
     });
-  }, [session?.theirTeam, settings.opggTier]);
+  }, [
+    metaByRole,
+    localRole,
+    effectiveEnemiesForScoring,
+    revealedAllies,
+    bannedIds,
+    pickableIds,
+    opggLiveCounters,
+    opggStrongCounters,
+    allySynergies,
+    merakiProfiles,
+    settings?.autoChampSelect?.rolePreferences,
+  ]);
 
   // Consulta a Gemini IA: SOLO cuando los 10 picks están fijados o manual con botón
   const fetchDraftRecommendations = async (forceManual = false) => {
@@ -379,7 +588,7 @@ export const ChampSelectView: React.FC<ChampSelectViewProps> = ({
     try {
       const recs = await window.api.getDraftRecommendations({
         role: localRole,
-        patch: '26.20',
+        patch: displayPatch,
         allies,
         enemies,
         bans,
@@ -425,36 +634,7 @@ export const ChampSelectView: React.FC<ChampSelectViewProps> = ({
     }
   };
 
-  // Consolidar baneos de ambos equipos tanto de session.bans como de session.actions completados
-  const alliedTeamCellIds = new Set(session?.myTeam?.map((p) => p.cellId) || []);
-  const enemyTeamCellIds = new Set(session?.theirTeam?.map((p) => p.cellId) || []);
-
-  const actionAlliedBans: number[] = [];
-  const actionEnemyBans: number[] = [];
-
-  if (session?.actions) {
-    for (const round of session.actions) {
-      if (Array.isArray(round)) {
-        for (const act of round) {
-          if (act.type === 'ban' && act.completed && act.championId > 0) {
-            if (alliedTeamCellIds.has(act.actorCellId)) {
-              actionAlliedBans.push(act.championId);
-            } else if (enemyTeamCellIds.has(act.actorCellId)) {
-              actionEnemyBans.push(act.championId);
-            }
-          }
-        }
-      }
-    }
-  }
-
-  const alliedBans = Array.from(
-    new Set([...(session?.bans?.myTeamBans || []), ...actionAlliedBans])
-  ).filter((id) => typeof id === 'number' && id > 0);
-
-  const enemyBans = Array.from(
-    new Set([...(session?.bans?.theirTeamBans || []), ...actionEnemyBans])
-  ).filter((id) => typeof id === 'number' && id > 0);
+  // Baneos consolidados arriba para teamCounterEngine
 
   return (
     <div className="space-y-6">
@@ -543,9 +723,16 @@ export const ChampSelectView: React.FC<ChampSelectViewProps> = ({
           isMyBanTurn={isMyBanTurn}
           isMyPickTurn={isMyPickTurn}
           revealedEnemies={revealedEnemies}
+          revealedAllies={revealedAllies}
+          bannedIds={bannedIds}
+          pickableIds={pickableIds}
+          opggLiveCounters={opggLiveCounters}
+          opggStrongCounters={opggStrongCounters}
+          allySynergies={allySynergies}
           onHoverChampion={handleHover}
           onBanChampion={(champId, lock) => (window.api as any)?.banChampion?.(champId, lock)}
           patchVersion={patchVersion}
+          displayPatch={displayPatch}
           onInspectChampionBuild={(champId, targetRole) => {
             setInspectedBuildTarget({ championId: champId, role: targetRole });
             setActiveTab('builds');
@@ -905,8 +1092,220 @@ export const ChampSelectView: React.FC<ChampSelectViewProps> = ({
                   </div>
                 )}
 
-                {/* 2. PRIORIDAD: Si hay rival directo con counters de OP.GG */}
-                {directLaneRival && opggLiveCounters[directLaneRival.championId]?.length ? (
+                {/* 2. PRIORIDAD: Panel Dinámico de Counter de Equipo Completo (Motor Adaptativo) */}
+                {effectiveEnemiesForScoring.length > 0 && teamCounterResult && teamCounterResult.candidates.length > 0 ? (
+                  <div className="space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#16335F] pb-2.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Flame className="w-4 h-4 text-[#00E5FF]" />
+                        <span className="text-xs font-black uppercase text-white font-p3r-head tracking-wider">
+                          Counter Adaptativo de Equipo para {localRole}
+                          {directLaneRival ? ` (Foco: vs ${directLaneRival.championName})` : ''}:
+                        </span>
+                        <P3rBadge label={`Parche ${displayPatch} • ${settings.opggTier || 'Esmeralda+'}`} variant="cyan" />
+                      </div>
+                      <div className="flex items-center space-x-2">
+                        <span className="text-[10px] font-mono font-bold px-2 py-0.5 bg-[#031A12] border border-[#00E676]/50 text-[#00E676]">
+                          ● {liveSourcesStatus.summaryLabel.toUpperCase()} ({teamCounterResult.liveCountersUsedCount} counters / {teamCounterResult.liveSynergiesUsedCount} sinergias)
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Barra de Amenazas del Equipo Enemigo + Necesidades Aliadas */}
+                    <div className="bg-[#030814] border border-[#184282] p-3 p3r-cut-tr grid grid-cols-1 lg:grid-cols-12 gap-3 items-center">
+                      <div className="lg:col-span-7 flex flex-wrap items-center gap-2 text-[10px] font-mono">
+                        <span className="text-[#FF5C7C] font-black uppercase font-p3r-head mr-1">
+                          Amenazas Rivales:
+                        </span>
+                        <span className="px-2 py-0.5 bg-[#081736] border border-[#184282] text-white">
+                          AD: <strong className="text-[#FFE277]">{teamCounterResult.enemyThreatProfile.adCount}</strong>
+                        </span>
+                        <span className="px-2 py-0.5 bg-[#081736] border border-[#184282] text-white">
+                          AP: <strong className="text-[#1CE8FF]">{teamCounterResult.enemyThreatProfile.apCount}</strong>
+                        </span>
+                        <span className="px-2 py-0.5 bg-[#081736] border border-[#184282] text-white">
+                          Tanques: <strong className="text-[#00E676]">{teamCounterResult.enemyThreatProfile.tankCount}</strong>
+                        </span>
+                        <span className="px-2 py-0.5 bg-[#081736] border border-[#184282] text-white">
+                          Dive: <strong className="text-[#FF5C7C]">{teamCounterResult.enemyThreatProfile.assassinDiveCount}</strong>
+                        </span>
+                        <span className="px-2 py-0.5 bg-[#081736] border border-[#184282] text-white">
+                          Poke: <strong className="text-[#89C2FF]">{teamCounterResult.enemyThreatProfile.pokeRangeCount}</strong>
+                        </span>
+                        <span className="px-2 py-0.5 bg-[#081736] border border-[#184282] text-white">
+                          CC: <strong className="text-[#FFE277]">{teamCounterResult.enemyThreatProfile.ccHeavyCount}</strong>
+                        </span>
+                        {teamCounterResult.enemyThreatProfile.summaryTags.map((tag) => (
+                          <span
+                            key={tag}
+                            className="px-2 py-0.5 bg-[#FF2352]/15 border border-[#FF2352]/50 text-[#FF8A9B] font-bold"
+                          >
+                            {tag}
+                          </span>
+                        ))}
+                      </div>
+
+                      <div className="lg:col-span-5 flex flex-wrap items-center lg:justify-end gap-1.5 text-[10px] font-mono">
+                        <span className="text-[#1CE8FF] font-black uppercase font-p3r-head mr-1">
+                          Balance Aliado:
+                        </span>
+                        {teamCounterResult.allyNeeds.summaryTags.length > 0 ? (
+                          teamCounterResult.allyNeeds.summaryTags.map((need) => (
+                            <span
+                              key={need}
+                              className="px-2 py-0.5 bg-[#0B5CFF]/20 border border-[#1CE8FF]/50 text-[#C6F8FF] font-bold"
+                            >
+                              {need}
+                            </span>
+                          ))
+                        ) : (
+                          <span className="text-[#7E9BB8]">Esperando aliados revelados</span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                      {teamCounterResult.candidates.map((cand, idx) => {
+                        const isHovering = hoveringId === cand.championId;
+                        const isPickable = pickableIds.length === 0 || pickableIds.includes(cand.championId);
+                        const metaWrPct = (cand.metaWinRate * 100).toFixed(1);
+
+                        return (
+                          <div
+                            key={cand.championId}
+                            className={`bg-[#030814] border-2 p-4 flex flex-col justify-between space-y-3 transition-all relative overflow-hidden group p3r-shadow-hard p3r-cut-tr ${
+                              idx === 0 ? 'border-[#1CE8FF]' : 'border-[#16335F] hover:border-[#00E5FF]'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span
+                                className={`text-[10px] font-black tracking-widest uppercase px-2 py-0.5 transform -skew-x-8 font-p3r-head border-l-2 ${
+                                  idx === 0
+                                    ? 'bg-white text-[#030814] border-[#FF1E56]'
+                                    : 'bg-[#0066FF] text-white border-white'
+                                }`}
+                              >
+                                <span className="transform skew-x-8 inline-block">#{idx + 1} PICK ADAPTATIVO</span>
+                              </span>
+                              <span className="text-[11px] font-mono font-black text-[#020A1B] bg-[#1CE8FF] px-2 py-0.5 border border-white">
+                                TEAM SCORE {cand.totalScore}
+                              </span>
+                            </div>
+
+                            <div className="flex items-center space-x-3">
+                              <img
+                                src={getChampionIconUrl(cand.championId, patchVersion)}
+                                alt={cand.championName}
+                                className="w-13 h-13 object-cover border-2 border-[#0066FF] p3r-shadow-blue"
+                              />
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center space-x-1.5">
+                                  <h4 className="text-sm font-black text-white group-hover:text-[#00E5FF] transition font-p3r-head uppercase tracking-wider truncate">
+                                    {cand.championName}
+                                  </h4>
+                                  {cand.trendDelta !== 0 && (
+                                    <span
+                                      className={`text-[10px] font-mono font-black px-1 border ${
+                                        cand.trendDelta > 0
+                                          ? 'text-[#00E676] border-[#00E676]/40 bg-[#031A12]'
+                                          : 'text-[#FF5C7C] border-[#FF2352]/40 bg-[#210914]'
+                                      }`}
+                                    >
+                                      {cand.trendDelta > 0 ? `↑${cand.trendDelta}` : `↓${Math.abs(cand.trendDelta)}`}
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="flex items-center space-x-2 mt-0.5 font-mono text-[10px]">
+                                  <span className="text-[#00E5FF] bg-[#050E20] border border-[#16335F] px-1.5 py-0.2 font-bold">
+                                    {localRole}
+                                  </span>
+                                  <span className="text-[#00E676] font-bold">{metaWrPct}% Meta</span>
+                                  <span className="text-[#7E9BB8]">Tier {cand.metaTier}</span>
+                                </div>
+                              </div>
+                            </div>
+
+                            {/* Chips de counters por enemigo */}
+                            {cand.counteredEnemies.length > 0 && (
+                              <div className="flex flex-wrap gap-1.5">
+                                {cand.counteredEnemies.slice(0, 4).map((ce) => (
+                                  <span
+                                    key={`${ce.enemyChampionId}-${ce.source}`}
+                                    className={`inline-flex items-center space-x-1 px-1.5 py-0.5 text-[10px] font-mono font-bold border ${
+                                      ce.source === 'opgg_live'
+                                        ? 'bg-[#031A12] border-[#00E676]/50 text-[#00E676]'
+                                        : 'bg-[#081736] border-[#1CE8FF]/40 text-[#C6F8FF]'
+                                    }`}
+                                    title={ce.source === 'opgg_live' ? 'OP.GG en vivo' : 'Matriz táctica'}
+                                  >
+                                    <span>vs {ce.enemyChampionName}</span>
+                                    <span>{(ce.winRate * 100).toFixed(1)}%</span>
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+
+                            {/* Razones de Sinergia y Balance de Comp */}
+                            <div className="text-xs text-[#CBD5E1] bg-[#050E20] p-2.5 border border-[#16335F] flex-1 p3r-cut-tr space-y-1">
+                              {cand.compReasons.length > 0 ? (
+                                cand.compReasons.slice(0, 3).map((reason, rIdx) => (
+                                  <p key={rIdx} className="text-[11px] text-[#E2E8F0] leading-snug">
+                                    • {reason}
+                                  </p>
+                                ))
+                              ) : (
+                                <p className="text-[11px] text-[#E2E8F0] leading-snug">
+                                  • Sólido rendimiento estadístico ({metaWrPct}% WR) frente a la composición actual.
+                                </p>
+                              )}
+                              {cand.synergyAllies.length > 0 && (
+                                <div className="pt-1 flex flex-wrap gap-1">
+                                  {cand.synergyAllies.slice(0, 2).map((sa) => (
+                                    <span
+                                      key={sa.allyChampionId}
+                                      className="text-[10px] font-mono bg-[#0B5CFF]/20 border border-[#0B5CFF]/50 text-[#89C2FF] px-1.5 py-0.2"
+                                    >
+                                      +{sa.allyChampionName} {(sa.winRate * 100).toFixed(1)}%
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+
+                            <div className="space-y-2 pt-1">
+                              <P3rButton
+                                variant={isMyPickTurn ? 'cyan' : 'primary'}
+                                size="md"
+                                className="w-full justify-center"
+                                onClick={() => handleHover(cand.championId)}
+                                disabled={isHovering || !isPickable}
+                                icon={isHovering ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Target className="w-3.5 h-3.5" />}
+                              >
+                                {isHovering
+                                  ? 'Enviando...'
+                                  : isMyPickTurn
+                                  ? 'HOVER PICK EN LOL'
+                                  : 'PREPARAR PICK (HOVER)'}
+                              </P3rButton>
+
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setInspectedBuildTarget({ championId: cand.championId, role: localRole });
+                                  setActiveTab('builds');
+                                }}
+                                className="w-full text-center text-[11px] font-bold text-[#7E9BB8] hover:text-[#00E5FF] py-1 transition flex items-center justify-center space-x-1 cursor-pointer font-p3r-head"
+                              >
+                                <span>Inspect Build &amp; Runas</span>
+                                <ArrowRight className="w-3 h-3" />
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ) : directLaneRival && opggLiveCounters[directLaneRival.championId]?.length ? (
                   <div className="space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#16335F] pb-2">
                       <div className="flex items-center space-x-2">
@@ -914,7 +1313,7 @@ export const ChampSelectView: React.FC<ChampSelectViewProps> = ({
                         <span className="text-xs font-black uppercase text-white font-p3r-head tracking-wider">
                           Counters recomendados para {localRole} contra {directLaneRival.championName} ({directLaneRival.role}):
                         </span>
-                        <P3rBadge label={`Parche 26.20 - ${settings.opggTier || 'Esmeralda+'}`} variant="cyan" />
+                        <P3rBadge label={`Parche ${displayPatch} - ${settings.opggTier || 'Esmeralda+'}`} variant="cyan" />
                       </div>
                       <span className="text-[11px] text-[#00E676] font-mono font-bold">
                         Datos en vivo de OP.GG
@@ -943,7 +1342,7 @@ export const ChampSelectView: React.FC<ChampSelectViewProps> = ({
 
                             <div className="flex items-center space-x-3">
                               <img
-                                src={getChampionIconUrl(cnt.championId)}
+                                src={getChampionIconUrl(cnt.championId, patchVersion)}
                                 alt={cnt.championName}
                                 className="w-13 h-13 object-cover border-2 border-[#0066FF] p3r-shadow-blue"
                               />

@@ -10,7 +10,7 @@
  */
 
 import type { IDatabaseService } from '../../shared/contracts';
-import type { Role, OpGgMatchupData, OpGgRunePage, OpGgBuildVariant, MetaLaneChampion, GeminiMatchupRecommendation } from '../../shared/types';
+import type { Role, OpGgMatchupData, OpGgRunePage, OpGgBuildVariant, MetaLaneChampion, GeminiMatchupRecommendation, OpGgCounterEntry, OpGgSynergyEntry } from '../../shared/types';
 import { getChampionById, ALL_CHAMPIONS } from '../../shared/champions';
 import { getAccurateFallbackRecommendation } from '../../shared/buildDatabase';
 
@@ -249,7 +249,7 @@ export class OpGgClient {
     if (versionTranslator && versionTranslator.trim()) {
       return versionTranslator.split('.').slice(0, 2).join('.');
     }
-    return '26.23';
+    return '26.24';
   }
 
   public construirClaveGeneral(
@@ -951,17 +951,52 @@ export class OpGgClient {
       data.summary?.average_stats?.play ||
       0;
 
-    // 9. Counters
-    const rawCounters =
-      (data.summary?.positions?.[0]?.counters?.length ? data.summary.positions[0].counters : null) ||
-      (Array.isArray(data.weak_counters) ? data.weak_counters : null) ||
-      [];
-    const counters = rawCounters.map((cnt: any) => ({
-      championId: cnt.champion_id,
-      championName: cnt.champion_name,
-      winRate: cnt.win_rate || cnt.my_win_rate || (cnt.play ? cnt.win / cnt.play : 0.5),
-      play: cnt.play || 0,
-    }));
+    // 9. Counters (weak_counters = campeones que vencen al campeón analizado; summary.positions[].counters = win es del campeón objetivo)
+    const opggPosUpper = roleToOpGgPosition(position).toUpperCase();
+    const positionsArr = Array.isArray(data.summary?.positions) ? data.summary.positions : [];
+    const matchedPosition =
+      positionsArr.find((p: any) => {
+        const pName = String(p?.name || '').toUpperCase();
+        return pName === position || pName === opggPosUpper;
+      }) || positionsArr[0];
+
+    let counters: OpGgCounterEntry[] = [];
+    if (Array.isArray(data.weak_counters) && data.weak_counters.length > 0) {
+      counters = data.weak_counters.map((cnt: any) => ({
+        championId: cnt.champion_id,
+        championName: cnt.champion_name,
+        winRate:
+          cnt.counter_win_rate ??
+          (cnt.my_win_rate
+            ? 1 - cnt.my_win_rate
+            : cnt.play
+            ? (cnt.play - (cnt.win || 0)) / cnt.play
+            : 0.52),
+        play: cnt.play || 0,
+      }));
+    } else if (Array.isArray(matchedPosition?.counters) && matchedPosition.counters.length > 0) {
+      counters = matchedPosition.counters.map((cnt: any) => ({
+        championId: cnt.champion_id,
+        championName: cnt.champion_name,
+        winRate: cnt.play > 0 ? (cnt.play - (cnt.win || 0)) / cnt.play : 0.52,
+        play: cnt.play || 0,
+      }));
+    }
+
+    const strongCounters: OpGgCounterEntry[] | undefined =
+      Array.isArray(data.strong_counters) && data.strong_counters.length > 0
+        ? data.strong_counters.map((cnt: any) => ({
+            championId: cnt.champion_id,
+            championName: cnt.champion_name,
+            winRate:
+              typeof cnt.win_rate === 'number'
+                ? cnt.win_rate
+                : cnt.play > 0
+                ? (cnt.win || 0) / cnt.play
+                : 0.52,
+            play: cnt.play || 0,
+          }))
+        : undefined;
 
     const buildVariants = this.construirVariantesDeBuild({
       runes,
@@ -1002,6 +1037,7 @@ export class OpGgClient {
       isGeneralBuildFallback,
       opponentTip: data.opponent_champion_tip || undefined,
       counters,
+      strongCounters,
       dataSourceType,
       eloLabel,
       buildVariants,
@@ -1545,6 +1581,108 @@ export class OpGgClient {
   }
 
   private metaCache: { timestamp: number; data: Record<Role, MetaLaneChampion[]> } | null = null;
+  private synergyCache = new Map<string, { timestamp: number; data: OpGgSynergyEntry[] }>();
+
+  /**
+   * Obtiene sinergias reales en vivo desde OP.GG MCP (lol_get_champion_synergies) con caché de 30 min.
+   */
+  public async getChampionSynergies(params: {
+    championId: number;
+    allyRole: Role;
+    myRole: Role;
+    forceRefresh?: boolean;
+  }): Promise<OpGgSynergyEntry[]> {
+    const { championId, allyRole, myRole, forceRefresh } = params;
+    const allyPos = roleToOpGgPosition(allyRole);
+    const myPos = roleToOpGgPosition(myRole);
+    const cacheKey = `${championId}:${allyPos}:${myPos}`;
+
+    if (!forceRefresh) {
+      const cached = this.synergyCache.get(cacheKey);
+      if (cached && Date.now() - cached.timestamp < 30 * 60 * 1000) {
+        return cached.data;
+      }
+    }
+
+    const allyChamp = getChampionById(championId);
+    if (!allyChamp) {
+      return [];
+    }
+
+    const allyChampOpGg = formatChampionForOpGg(allyChamp.name);
+    registrarLog(`[OpGgClient] Consultando lol_get_champion_synergies: ${allyChampOpGg} (${allyPos}) -> ${myPos}...`);
+
+    try {
+      const rawText = await this.ejecutarLlamadaMcpGenerica('lol_get_champion_synergies', {
+        champion: allyChampOpGg,
+        my_position: allyPos,
+        synergy_position: myPos,
+        lang: 'en_US',
+        desired_output_fields: [
+          'data.synergies[].{champion_id,champion_name,play,position,score,score_rank,synergy_champion_id,synergy_champion_name,synergy_position,win,win_rate}',
+        ],
+      });
+
+      const parsed = parsePythonDataclasses(rawText);
+      const rawSynergies = Array.isArray(parsed?.data?.synergies) ? parsed.data.synergies : [];
+
+      const mapOpGgPosToRole = (rawPos?: string, fallbackRole: Role = 'MIDDLE'): Role => {
+        const p = String(rawPos || '').toLowerCase();
+        if (p === 'top') return 'TOP';
+        if (p === 'jungle') return 'JUNGLE';
+        if (p === 'mid' || p === 'middle') return 'MIDDLE';
+        if (p === 'adc' || p === 'bottom' || p === 'bot') return 'BOTTOM';
+        if (p === 'support' || p === 'utility') return 'UTILITY';
+        return fallbackRole;
+      };
+
+      const synergies: OpGgSynergyEntry[] = rawSynergies
+        .map((row: any): OpGgSynergyEntry | null => {
+          const resolvedChampId =
+            typeof row.champion_id === 'number' && row.champion_id > 0
+              ? row.champion_id
+              : this.resolverCampeonPorNombre(row.champion_name)?.id || championId;
+          const resolvedSynId =
+            typeof row.synergy_champion_id === 'number' && row.synergy_champion_id > 0
+              ? row.synergy_champion_id
+              : this.resolverCampeonPorNombre(row.synergy_champion_name)?.id || 0;
+          if (!resolvedSynId) return null;
+
+          const play = Number(row.play || 0);
+          const win = Number(row.win || 0);
+          const winRate =
+            typeof row.win_rate === 'number'
+              ? row.win_rate
+              : play > 0
+              ? win / play
+              : 0.5;
+
+          return {
+            championId: resolvedChampId,
+            championName: row.champion_name || allyChamp.name,
+            position: mapOpGgPosToRole(row.position, allyRole),
+            synergyChampionId: resolvedSynId,
+            synergyChampionName:
+              row.synergy_champion_name ||
+              getChampionById(resolvedSynId)?.name ||
+              `Campeón ${resolvedSynId}`,
+            synergyPosition: mapOpGgPosToRole(row.synergy_position, myRole),
+            play,
+            win,
+            winRate,
+            score: typeof row.score === 'number' ? row.score : undefined,
+            scoreRank: typeof row.score_rank === 'number' ? row.score_rank : undefined,
+          };
+        })
+        .filter((x: OpGgSynergyEntry | null): x is OpGgSynergyEntry => x !== null);
+
+      this.synergyCache.set(cacheKey, { timestamp: Date.now(), data: synergies });
+      return synergies;
+    } catch (err) {
+      registrarLog(`[OpGgClient] Error consultando lol_get_champion_synergies para ${allyChampOpGg}:`, err);
+      return [];
+    }
+  }
 
   /**
    * Obtiene la Tier List y Sugerencias de Bloqueo (Bans) y Pickeo del Meta en vivo desde OP.GG MCP (lol_list_lane_meta_champions).
@@ -1587,13 +1725,19 @@ export class OpGgClient {
           const pickBonus = pickRate * 120;
           const banScore = Number((tierBonus + wrBonus + banBonus + pickBonus).toFixed(1));
 
+          const rank = typeof row.rank === 'number' && row.rank > 0 ? row.rank : items.length + 1;
+          const rankPrevPatch = typeof row.rank_prev_patch === 'number' && row.rank_prev_patch > 0 ? row.rank_prev_patch : undefined;
+          const trendDelta = (rankPrevPatch && rank) ? rankPrevPatch - rank : 0;
+
           items.push({
             championId: champInfo.id,
             championName: champInfo.name,
             role,
             tier,
-            rank: row.rank || items.length + 1,
+            rank,
             rankPrev: row.rank_prev,
+            rankPrevPatch,
+            trendDelta,
             winRate,
             pickRate,
             banRate,
@@ -1646,6 +1790,7 @@ export class OpGgClient {
         role,
         tier,
         rank: idx + 1,
+        trendDelta: 0,
         winRate: wr,
         pickRate: pr,
         banRate: br,
@@ -1869,7 +2014,7 @@ export class OpGgClient {
       8126: 'Golpe Bajo',
       8139: 'Sabor a Sangre',
       8137: 'Sexto Sentido',
-      8138: 'Colección de Ojos',
+      8140: 'Recuerdo Macabro',
       8106: 'Cazador Definitivo',
       8105: 'Cazador Incansable',
       8242: 'Inquebrantable',

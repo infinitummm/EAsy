@@ -291,22 +291,22 @@ describe('OpGgClient - Integración MCP oficial de OP.GG', () => {
       expect(meta.MIDDLE[0]).toHaveProperty('tier');
     });
 
-    it('usa parche 26.23 como fallback, traduce runa 8992 y usa caché en memoria sin dbService', async () => {
+    it('usa parche 26.24 como fallback, traduce runa 8992 y usa caché en memoria sin dbService', async () => {
       const client = new OpGgClient({ fetchImpl: mockFetch as any });
-      expect(client.resolverParche()).toBe('26.23');
+      expect(client.resolverParche()).toBe('26.24');
       expect((client as any).traducirRuna(8992)).toBe('Toque de la Muerte Ígnea');
 
       await client.getLaneMatchupGuide({
         championId: 901,
         opponentId: 51,
         role: 'BOTTOM',
-        patch: '26.23',
+        patch: '26.24',
       });
       await client.getLaneMatchupGuide({
         championId: 901,
         opponentId: 51,
         role: 'BOTTOM',
-        patch: '26.23',
+        patch: '26.24',
       });
 
       expect(mockFetch).toHaveBeenCalledTimes(1);
@@ -318,7 +318,7 @@ describe('OpGgClient - Integración MCP oficial de OP.GG', () => {
         championId: 64, // Lee Sin
         opponentId: 64, // Espejo
         role: 'JUNGLE',
-        patch: '26.23',
+        patch: '26.24',
       });
 
       // Debe haber llamado a lol_get_champion_analysis en lugar de dejar el espejo vacío
@@ -351,7 +351,7 @@ describe('OpGgClient - Integración MCP oficial de OP.GG', () => {
         },
         'Lee Sin',
         'JUNGLE',
-        '26.23',
+        '26.24',
         true
       );
 
@@ -362,6 +362,166 @@ describe('OpGgClient - Integración MCP oficial de OP.GG', () => {
       expect(sitIds).toContain(3026);
       expect(sitIds).toContain(3156);
       expect(sitIds).toContain(3053);
+    });
+
+    it('invierte correctamente winrate de counters en summary.positions[].counters[] ((play - win) / play) y weak_counters', async () => {
+      const client = new OpGgClient({ fetchImpl: mockFetch as any });
+      // Caso 1: summary.positions[].counters[] (Karthus play=200, win=90 del target => counter WR = 110/200 = 0.55)
+      const matchupRes = await client.getLaneMatchupGuide({
+        championId: 901,
+        opponentId: 51,
+        role: 'BOTTOM',
+        patch: '26.24',
+      });
+      expect(matchupRes.counters).toBeDefined();
+      expect(matchupRes.counters![0].championId).toBe(30);
+      expect(matchupRes.counters![0].winRate).toBeCloseTo(0.55, 4);
+
+      // Caso 2: getChampionAnalysis con weak_counters y strong_counters
+      const analysisPayload = {
+        data: {
+          runes: mockOpGgResponse.data.runes,
+          core_items: mockOpGgResponse.data.core_items,
+          boots: mockOpGgResponse.data.boots,
+          starter_items: mockOpGgResponse.data.starter_items,
+          summoner_spells: mockOpGgResponse.data.summoner_spells,
+          weak_counters: [
+            { champion_id: 238, champion_name: 'Zed', counter_win_rate: 0.562, my_win_rate: 0.438, play: 1000, win: 438 },
+            { champion_id: 55, champion_name: 'Katarina', my_win_rate: 0.46, play: 800, win: 368 },
+            { champion_id: 105, champion_name: 'Fizz', play: 500, win: 215 },
+          ],
+          strong_counters: [
+            { champion_id: 99, champion_name: 'Lux', play: 600, win: 342, win_rate: 0.57 },
+          ],
+        },
+      };
+      mockFetch.mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          jsonrpc: '2.0',
+          id: 2,
+          result: { content: [{ type: 'text', text: JSON.stringify(analysisPayload) }] },
+        }),
+      });
+
+      const analysisRes = await client.getChampionAnalysis({
+        championId: 103,
+        role: 'MIDDLE',
+        patch: '26.24',
+      });
+      expect(analysisRes.counters![0].winRate).toBeCloseTo(0.562, 4);
+      expect(analysisRes.counters![1].winRate).toBeCloseTo(0.54, 4);
+      expect(analysisRes.counters![2].winRate).toBeCloseTo(0.57, 4);
+      expect(analysisRes.strongCounters).toHaveLength(1);
+      expect(analysisRes.strongCounters![0].championId).toBe(99);
+      expect(analysisRes.strongCounters![0].winRate).toBeCloseTo(0.57, 4);
+    });
+
+    it('consulta sinergias de aliados con lol_get_champion_synergies y usa caché de 30 minutos', async () => {
+      const synergyPayload = {
+        data: {
+          synergies: [
+            {
+              champion_id: 412,
+              champion_name: 'Thresh',
+              position: 'support',
+              synergy_champion_id: 222,
+              synergy_champion_name: 'Jinx',
+              synergy_position: 'adc',
+              play: 12000,
+              win: 6420,
+              win_rate: 0.535,
+              score: 92.4,
+              score_rank: 1,
+            },
+          ],
+        },
+      };
+
+      mockFetch.mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          jsonrpc: '2.0',
+          id: 3,
+          result: { content: [{ type: 'text', text: JSON.stringify(synergyPayload) }] },
+        }),
+      });
+
+      const client = new OpGgClient({ fetchImpl: mockFetch as any });
+      const first = await client.getChampionSynergies({
+        championId: 412,
+        allyRole: 'UTILITY',
+        myRole: 'BOTTOM',
+      });
+      const second = await client.getChampionSynergies({
+        championId: 412,
+        allyRole: 'UTILITY',
+        myRole: 'BOTTOM',
+      });
+
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+      const sentBody = JSON.parse(String(mockFetch.mock.calls[0][1]?.body || '{}'));
+      expect(sentBody.params.name).toBe('lol_get_champion_synergies');
+      expect(sentBody.params.arguments).toEqual({
+        champion: 'THRESH',
+        my_position: 'support',
+        synergy_position: 'adc',
+        lang: 'en_US',
+        desired_output_fields: [
+          'data.synergies[].{champion_id,champion_name,play,position,score,score_rank,synergy_champion_id,synergy_champion_name,synergy_position,win,win_rate}',
+        ],
+      });
+
+      expect(first).toHaveLength(1);
+      expect(first[0].synergyChampionId).toBe(222);
+      expect(first[0].winRate).toBeCloseTo(0.535, 4);
+      expect(first[0].scoreRank).toBe(1);
+      expect(second).toEqual(first);
+    });
+
+    it('calcula trendDelta (rankPrevPatch - rank) en getLaneMetaChampions', async () => {
+      const metaPayload = {
+        data: {
+          positions: {
+            mid: [
+              {
+                champion: 'Ahri',
+                tier: 1,
+                rank: 2,
+                rank_prev: 3,
+                rank_prev_patch: 7,
+                win_rate: 0.525,
+                pick_rate: 0.11,
+                ban_rate: 0.05,
+                play: 50000,
+                win: 26250,
+              },
+            ],
+            top: [],
+            jungle: [],
+            adc: [],
+            support: [],
+          },
+        },
+      };
+
+      mockFetch.mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          jsonrpc: '2.0',
+          id: 4,
+          result: { content: [{ type: 'text', text: JSON.stringify(metaPayload) }] },
+        }),
+      });
+
+      const client = new OpGgClient({ fetchImpl: mockFetch as any });
+      const meta = await client.getLaneMetaChampions(true);
+      expect(meta.MIDDLE[0].rank).toBe(2);
+      expect(meta.MIDDLE[0].rankPrevPatch).toBe(7);
+      expect(meta.MIDDLE[0].trendDelta).toBe(5);
     });
   });
 });

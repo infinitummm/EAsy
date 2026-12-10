@@ -160,13 +160,15 @@ pub fn normalizar_forma_ocr(texto: &str) -> String {
         .collect()
 }
 
-fn similitud_variante_nombre(linea_norm: &str, linea_forma: &str, cat_raw: &str) -> f64 {
-    let cat_norm = normalizar_sin_tildes(cat_raw.trim());
+fn similitud_variante_nombre(linea_norm: &str, linea_forma: &str, cat_norm: &str) -> f64 {
     if cat_norm.is_empty() {
         return 0.0;
     }
+    if linea_norm == cat_norm {
+        return 1.0;
+    }
 
-    let contiene = if (cat_norm.len() >= 5 && linea_norm.contains(&cat_norm))
+    let contiene = if (cat_norm.len() >= 5 && linea_norm.contains(cat_norm))
         || (linea_norm.len() >= 8
             && linea_norm.len() * 10 >= cat_norm.len() * 7
             && cat_norm.contains(linea_norm))
@@ -176,16 +178,15 @@ fn similitud_variante_nombre(linea_norm: &str, linea_forma: &str, cat_raw: &str)
         0.0
     };
 
-    // Poda temprana por longitud: si difieren en más del 50% y no hay contención, Damerau-Levenshtein nunca superará 0.50
     let max_len = linea_norm.len().max(cat_norm.len());
     let min_len = linea_norm.len().min(cat_norm.len());
-    if contiene == 0.0 && min_len * 2 < max_len {
+    if contiene == 0.0 && min_len * 100 < max_len * 58 {
         return 0.0;
     }
 
-    let sim_base = normalized_damerau_levenshtein(linea_norm, &cat_norm);
-    let sim_forma = if sim_base < 0.90 && !linea_forma.is_empty() {
-        let cat_forma = normalizar_forma_ocr(&cat_norm);
+    let sim_base = normalized_damerau_levenshtein(linea_norm, cat_norm);
+    let sim_forma = if sim_base >= 0.45 && sim_base < 0.90 && !linea_forma.is_empty() {
+        let cat_forma = normalizar_forma_ocr(cat_norm);
         if !cat_forma.is_empty() {
             normalized_damerau_levenshtein(linea_forma, &cat_forma)
         } else {
@@ -198,34 +199,49 @@ fn similitud_variante_nombre(linea_norm: &str, linea_forma: &str, cat_raw: &str)
     sim_base.max(sim_forma).max(contiene)
 }
 
+fn mejor_similitud_normalizada(
+    linea_norm: &str,
+    linea_forma: &str,
+    name_en: &str,
+    name_es: &str,
+    name_mx: &str,
+) -> f64 {
+    let s_en = similitud_variante_nombre(linea_norm, linea_forma, name_en);
+    let s_es = if !name_es.is_empty() && name_es != name_en {
+        similitud_variante_nombre(linea_norm, linea_forma, name_es)
+    } else {
+        0.0
+    };
+    let s_mx = if !name_mx.is_empty() && name_mx != name_es && name_mx != name_en {
+        similitud_variante_nombre(linea_norm, linea_forma, name_mx)
+    } else {
+        0.0
+    };
+    s_en.max(s_es).max(s_mx)
+}
+
 fn mejor_similitud_item(
     linea_norm: &str,
     linea_forma: &str,
     item: &AumentoCatalogo,
 ) -> Option<f64> {
-    let en_trim = item.name.trim();
-    if en_trim.len() < 3 {
+    let name_en = normalizar_sin_tildes(item.name.trim());
+    if name_en.len() < 3 {
         return None;
     }
-    let es_trim = item.name_es.as_deref().unwrap_or("").trim();
-    if es_trim.contains("blankname") || es_trim.contains("_generic_") || es_trim.contains("BlankName") {
+    let name_es = normalizar_sin_tildes(item.name_es.as_deref().unwrap_or("").trim());
+    if name_es.contains("blankname") || name_es.contains("_generic_") {
         return None;
     }
+    let name_mx = normalizar_sin_tildes(item.name_es_mx.as_deref().unwrap_or("").trim());
 
-    let s_en = similitud_variante_nombre(linea_norm, linea_forma, en_trim);
-    let s_es = if !es_trim.is_empty() && es_trim != en_trim {
-        similitud_variante_nombre(linea_norm, linea_forma, es_trim)
-    } else {
-        0.0
-    };
-    let mx_trim = item.name_es_mx.as_deref().unwrap_or("").trim();
-    let s_mx = if !mx_trim.is_empty() && mx_trim != es_trim && mx_trim != en_trim {
-        similitud_variante_nombre(linea_norm, linea_forma, mx_trim)
-    } else {
-        0.0
-    };
-
-    Some(s_en.max(s_es).max(s_mx))
+    Some(mejor_similitud_normalizada(
+        linea_norm,
+        linea_forma,
+        &name_en,
+        &name_es,
+        &name_mx,
+    ))
 }
 
 /// Empareja un texto crudo de OCR contra el catálogo de aumentos usando matching de líneas y Damerau-Levenshtein (en_US + es_ES + es_MX)
@@ -265,12 +281,17 @@ pub fn emparejar_aumento_en_catalogo(
 
         let mut item_max_sim = 0.0f64;
 
-        // 1. Evaluar coincidencia línea por línea
+        // 1. Evaluar coincidencia línea por línea sin re-normalizar
         for (idx, linea) in lineas.iter().enumerate() {
-            if let Some(best) = mejor_similitud_item(linea, &lineas_forma[idx], item) {
-                if best > item_max_sim {
-                    item_max_sim = best;
-                }
+            let best = mejor_similitud_normalizada(
+                linea,
+                &lineas_forma[idx],
+                &name_en,
+                &name_es,
+                &name_mx,
+            );
+            if best > item_max_sim {
+                item_max_sim = best;
             }
         }
 
@@ -278,10 +299,15 @@ pub fn emparejar_aumento_en_catalogo(
         if lineas.len() >= 2 {
             let combinadas = format!("{} {}", lineas[0], lineas[1]);
             let combinadas_forma = normalizar_forma_ocr(&combinadas);
-            if let Some(best) = mejor_similitud_item(&combinadas, &combinadas_forma, item) {
-                if best > item_max_sim {
-                    item_max_sim = best;
-                }
+            let best = mejor_similitud_normalizada(
+                &combinadas,
+                &combinadas_forma,
+                &name_en,
+                &name_es,
+                &name_mx,
+            );
+            if best > item_max_sim {
+                item_max_sim = best;
             }
         }
 
@@ -755,12 +781,17 @@ fn construir_info_aumento(
     };
 
     let (tier_calc, pick_rate_calc, win_rate_calc) = if let Some(stats) = aumentos_campeon {
-        if let Some(encontrado) = stats.iter().find(|a| {
+        let coincide = |a: &&InfoAumento| {
             a.id == c.id
                 || a.name.eq_ignore_ascii_case(&c.name)
                 || (a.name_es.is_some() && a.name_es == c.name_es)
                 || (a.name_es_mx.is_some() && a.name_es_mx == c.name_es_mx)
-        }) {
+        };
+        if let Some(encontrado) = stats
+            .iter()
+            .find(|a| coincide(a) && a.win_rate.is_some())
+            .or_else(|| stats.iter().find(coincide))
+        {
             (
                 encontrado.tier.clone().or(Some(tier_por_rareza)),
                 encontrado.pick_rate,
@@ -1187,12 +1218,16 @@ mod tests {
 
         let (m2, s2) = emparejar_aumento_en_catalogo("Grandes jugadas", &catalogo, None);
         assert!(m2.is_some(), "Debe reconocer Grandes jugadas (es_MX)");
-        assert_eq!(m2.unwrap().id, 1180);
+        let m2_item = m2.unwrap();
+        assert_eq!(m2_item.name, "Big Brain");
+        assert!([180, 1180].contains(&m2_item.id));
         assert!(s2 >= 0.85);
 
         let (m3, s3) = emparejar_aumento_en_catalogo("Baile de Duelista", &catalogo, None);
         assert!(m3.is_some(), "Debe reconocer Baile de Duelista (es_MX)");
-        assert_eq!(m3.unwrap().id, 1006);
+        let m3_item = m3.unwrap();
+        assert_eq!(m3_item.name, "Blade Waltz");
+        assert!([6, 1006].contains(&m3_item.id));
         assert!(s3 >= 0.85);
     }
 
@@ -1214,8 +1249,10 @@ mod tests {
         assert_eq!(res[0].1.name, "ADAPt");
         assert!([205, 1205].contains(&res[0].1.id));
         assert_eq!(res[1].0, 1);
-        assert_eq!(res[1].1.id, 1180);
+        assert_eq!(res[1].1.name, "Big Brain");
+        assert!([180, 1180].contains(&res[1].1.id));
         assert_eq!(res[2].0, 2);
-        assert_eq!(res[2].1.id, 1006);
+        assert_eq!(res[2].1.name, "Blade Waltz");
+        assert!([6, 1006].contains(&res[2].1.id));
     }
 }

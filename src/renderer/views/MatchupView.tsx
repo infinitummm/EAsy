@@ -6,7 +6,7 @@ import { ChampionSelectInput } from '../components/ChampionSelectInput';
 import { getChampionName, getChampionIconUrl, getChampionById } from '../../shared/champions';
 import { getAccurateFallbackRecommendation } from '../../shared/buildDatabase';
 import { formatFullPatchLabel, formatDisplayPatch, toDdragonVersion } from '../../shared/patchUtils';
-import { getRuneIconUrl, getRuneName, getRuneTreeById } from '../../shared/runesData';
+import { getRuneIconUrl, getRuneName, getRuneTreeById, sanitizeRunePagePerks } from '../../shared/runesData';
 import { P3rButton } from '../components/p3r/P3rButton';
 import { P3rBadge } from '../components/p3r/P3rBadge';
 
@@ -25,7 +25,7 @@ export const MatchupView: React.FC<MatchupViewProps> = ({
   initialChampionId = 0,
   initialOpponentId = 24,  // Jax
   initialRole = 'TOP',
-  patchVersion = '16.23.1',
+  patchVersion = '16.24.1',
   displayPatch: propDisplayPatch,
   autoRun = false,
   disableAutoImport = false,
@@ -34,7 +34,7 @@ export const MatchupView: React.FC<MatchupViewProps> = ({
   const [championId, setChampionId] = useState<number>(initialChampionId);
   const [opponentId, setOpponentId] = useState<number>(initialOpponentId);
   const [role, setRole] = useState<Role>(initialRole);
-  const [activePatch, setActivePatch] = useState<string>(patchVersion || '16.23.1');
+  const [activePatch, setActivePatch] = useState<string>(patchVersion || '16.24.1');
   const [isManualOpponent, setIsManualOpponent] = useState<boolean>(false);
   const [isManualChampion, setIsManualChampion] = useState<boolean>(false);
   const [isManualRole, setIsManualRole] = useState<boolean>(false);
@@ -45,6 +45,8 @@ export const MatchupView: React.FC<MatchupViewProps> = ({
   const [autoImportEnabled, setAutoImportEnabled] = useState<boolean>(!disableAutoImport);
   const [importStatus, setImportStatus] = useState<'idle' | 'importing' | 'success' | 'error'>('idle');
   const [importMsg, setImportMsg] = useState<string>('');
+  const [runeImportStatus, setRuneImportStatus] = useState<'idle' | 'importing' | 'success' | 'error'>('idle');
+  const [runeImportMsg, setRuneImportMsg] = useState<string>('');
   const [showDebug, setShowDebug] = useState<boolean>(false);
   const [patchDiff, setPatchDiff] = useState<PatchDiffSummary | null>(null);
   const [showPatchDiff, setShowPatchDiff] = useState<boolean>(false);
@@ -69,6 +71,8 @@ export const MatchupView: React.FC<MatchupViewProps> = ({
   useEffect(() => {
     setSelectedVariantIndex(0);
     setCustomRunes(null);
+    setRuneImportStatus('idle');
+    setRuneImportMsg('');
   }, [recommendation?.championId, recommendation?.opponentChampionId, recommendation?.assignedRole]);
 
   // Variantes de build vinculadas con runas (desde OP.GG o sintetizadas si es contingencia)
@@ -121,7 +125,7 @@ export const MatchupView: React.FC<MatchupViewProps> = ({
       basePrimary === 8100
         ? [8229, 8226, 8210, 8237, 8304, 8345, 5008, 5008, 5011]
         : basePrimary === 8200
-        ? [8112, 8143, 8138, 8106, 8226, 8210, 5008, 5008, 5011]
+        ? [8112, 8143, 8140, 8106, 8226, 8210, 5008, 5008, 5011]
         : basePrimary === 8000
         ? [basePerks[0] === 8010 ? 8005 : 8010, 9111, 9104, 8299, 8473, 8451, 5005, 5008, 5011]
         : [8010, 9111, 9105, 8299, 8473, 8451, 5005, 5008, 5001];
@@ -384,24 +388,29 @@ export const MatchupView: React.FC<MatchupViewProps> = ({
       : undefined;
 
     try {
+      const rawPrimary =
+        chosenCustom?.primaryStyleId ??
+        chosenVariant?.runePage?.primaryPageId ??
+        rec.runesRecommendation?.primaryStyleId ??
+        8000;
+      const rawSub =
+        chosenCustom?.subStyleId ??
+        chosenVariant?.runePage?.secondaryPageId ??
+        rec.runesRecommendation?.subStyleId ??
+        8100;
+      const rawPerks =
+        chosenCustom?.selectedPerkIds ||
+        (variantPerks && variantPerks.length === 9 ? variantPerks : undefined) ||
+        rec.runesRecommendation?.selectedPerkIds || [
+          8005, 9111, 9104, 8014, 8139, 8135, 5005, 5008, 5011,
+        ];
+      const sanitized = sanitizeRunePagePerks(rawPrimary, rawSub, rawPerks);
+
       const runePage: RunePage = {
         name: 'EAsy',
-        primaryStyleId:
-          chosenCustom?.primaryStyleId ??
-          chosenVariant?.runePage?.primaryPageId ??
-          rec.runesRecommendation?.primaryStyleId ??
-          8000,
-        subStyleId:
-          chosenCustom?.subStyleId ??
-          chosenVariant?.runePage?.secondaryPageId ??
-          rec.runesRecommendation?.subStyleId ??
-          8100,
-        selectedPerkIds:
-          chosenCustom?.selectedPerkIds ||
-          (variantPerks && variantPerks.length === 9 ? variantPerks : undefined) ||
-          rec.runesRecommendation?.selectedPerkIds || [
-            8005, 9111, 9104, 8014, 8139, 8135, 5005, 5008, 5003,
-          ],
+        primaryStyleId: sanitized.primaryStyleId,
+        subStyleId: sanitized.subStyleId,
+        selectedPerkIds: sanitized.selectedPerkIds,
         current: true,
       };
 
@@ -466,6 +475,70 @@ export const MatchupView: React.FC<MatchupViewProps> = ({
       setImportStatus('error');
       setImportMsg(err instanceof Error ? err.message : String(err));
       setTimeout(() => setImportStatus('idle'), 6000);
+    }
+  };
+
+  // Importar únicamente la página de runas seleccionada o personalizada al cliente de LoL
+  const aplicarSoloRunaSeleccionada = async (customPage?: RunePage) => {
+    if (!window.api || !window.api.applyRunes) {
+      setRuneImportStatus('error');
+      setRuneImportMsg('API LCU no conectada o entorno no soportado.');
+      return;
+    }
+
+    setRuneImportStatus('importing');
+    setRuneImportMsg('Importando página de runas seleccionada a LoL...');
+
+    try {
+      const activeVariantPerks = activeVariant?.runePage
+        ? [
+            ...(activeVariant.runePage.primaryRuneIds || []),
+            ...(activeVariant.runePage.secondaryRuneIds || []),
+            ...(activeVariant.runePage.statModIds || []),
+          ]
+        : undefined;
+
+      const rawPrimary =
+        customPage?.primaryStyleId ??
+        customRunes?.primaryStyleId ??
+        activeVariant?.runePage?.primaryPageId ??
+        recommendation?.runesRecommendation?.primaryStyleId ??
+        8000;
+      const rawSub =
+        customPage?.subStyleId ??
+        customRunes?.subStyleId ??
+        activeVariant?.runePage?.secondaryPageId ??
+        recommendation?.runesRecommendation?.subStyleId ??
+        8100;
+      const rawPerks =
+        customPage?.selectedPerkIds ||
+        customRunes?.selectedPerkIds ||
+        (activeVariantPerks && activeVariantPerks.length === 9 ? activeVariantPerks : undefined) ||
+        recommendation?.runesRecommendation?.selectedPerkIds || [
+          8005, 9111, 9104, 8014, 8139, 8135, 5005, 5008, 5011,
+        ];
+
+      const sanitized = sanitizeRunePagePerks(rawPrimary, rawSub, rawPerks);
+      const runePage: RunePage = {
+        name: customPage?.name?.trim() || 'EAsy',
+        primaryStyleId: sanitized.primaryStyleId,
+        subStyleId: sanitized.subStyleId,
+        selectedPerkIds: sanitized.selectedPerkIds,
+        current: true,
+      };
+
+      const res = await window.api.applyRunes(runePage);
+      if (res.success) {
+        setRuneImportStatus('success');
+        setRuneImportMsg('¡Página de runas activada en el cliente de LoL!');
+        setTimeout(() => setRuneImportStatus('idle'), 5000);
+      } else {
+        setRuneImportStatus('error');
+        setRuneImportMsg(res.error || 'No se pudo importar la página de runas al cliente.');
+      }
+    } catch (err: unknown) {
+      setRuneImportStatus('error');
+      setRuneImportMsg(err instanceof Error ? err.message : String(err));
     }
   };
 
@@ -1124,242 +1197,251 @@ export const MatchupView: React.FC<MatchupViewProps> = ({
             </div>
           </div>
 
-          {/* HUB INTERACTIVO DE VARIANTES DE BUILD, ÁRBOL DE RUNAS Y OBJETOS (Estilo Blitz / Imagen 1) */}
-          <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
-            {/* COLUMNA IZQUIERDA (3 cols): Selector de Variantes de Build (Best | Win Rate | Common) */}
-            <div className="xl:col-span-3 bg-[#050E20] border-2 border-[#16335F] p3r-bevel p3r-shadow-hard p-4 space-y-4">
-              {/* Tabs de Filtro: Best | Win Rate | Common */}
-              <div className="grid grid-cols-3 gap-1 bg-[#030814] p-1 border border-[#16335F]">
-                <button
-                  type="button"
-                  onClick={() => setBuildFilter('best')}
-                  className={`py-1.5 text-[11px] font-black uppercase tracking-wider rounded transition cursor-pointer ${
-                    buildFilter === 'best'
-                      ? 'bg-[#FFFFFF] text-[#030814] shadow'
-                      : 'text-[#7E9BB8] hover:text-white'
-                  }`}
-                >
-                  Mejor
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setBuildFilter('winrate')}
-                  className={`py-1.5 text-[11px] font-black uppercase tracking-wider rounded transition cursor-pointer ${
-                    buildFilter === 'winrate'
-                      ? 'bg-[#00E5FF] text-[#030814] shadow'
-                      : 'text-[#7E9BB8] hover:text-white'
-                  }`}
-                >
-                  Win Rate
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setBuildFilter('popular')}
-                  className={`py-1.5 text-[11px] font-black uppercase tracking-wider rounded transition cursor-pointer ${
-                    buildFilter === 'popular'
-                      ? 'bg-[#0066FF] text-white shadow'
-                      : 'text-[#7E9BB8] hover:text-white'
-                  }`}
-                >
-                  Popular
-                </button>
-              </div>
-
-              <div>
-                <div className="flex items-center space-x-1.5 text-xs font-black text-[#00E676] uppercase tracking-wider mb-2.5">
-                  <span>✦</span>
-                  <span>Esmeralda+ Builds ({buildVariants.length})</span>
-                </div>
-
-                <div className="space-y-2.5">
-                  {sortedVariantIndices.map((vIdx) => {
-                    const variant = buildVariants[vIdx];
-                    if (!variant) return null;
-                    const isSelected = vIdx === selectedVariantIndex;
-                    const keystoneId = variant.runePage?.primaryRuneIds?.[0] || 8005;
-                    const subTree = getRuneTreeById(variant.runePage?.secondaryPageId || 8300);
-
-                    return (
-                      <button
-                        key={variant.id || vIdx}
-                        type="button"
-                        onClick={() => {
-                          setSelectedVariantIndex(vIdx);
-                          setCustomRunes(null);
-                          if (autoImportEnabled) {
-                            aplicarRunasYBuild(recommendation, viewMode, variant, null);
-                          }
-                        }}
-                        className={`w-full text-left p-3 rounded-lg border-2 transition-all cursor-pointer ${
-                          isSelected
-                            ? 'bg-[#0B2239] border-[#00E5FF] shadow-[0_0_15px_rgba(0,229,255,0.2)]'
-                            : 'bg-[#030814] border-[#16335F] hover:border-[#0066FF] hover:bg-[#071226]'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between mb-1.5">
-                          <span
-                            className={`text-xs font-black truncate pr-2 ${
-                              isSelected ? 'text-[#00E5FF]' : 'text-white'
-                            }`}
-                          >
-                            {variant.label}
-                          </span>
-                          <span
-                            className={`px-1.5 py-0.5 rounded text-[11px] font-mono font-black shrink-0 ${
-                              variant.winRate >= 52
-                                ? 'bg-[#00E676]/20 text-[#00E676] border border-[#00E676]/40'
-                                : 'bg-[#00E5FF]/15 text-[#00E5FF] border border-[#00E5FF]/30'
-                            }`}
-                          >
-                            {variant.winRate.toFixed(1)}%
-                          </span>
-                        </div>
-
-                        <div className="flex items-center justify-between mt-2">
-                          <span className="text-[10px] font-mono text-[#94A3B8]">
-                            {variant.play.toLocaleString()} GAMES
-                          </span>
-
-                          {/* Icono de Runa Clave + Sub-rama + 3 Objetos Principales */}
-                          <div className="flex items-center space-x-1">
-                            <div className="relative w-6 h-6 rounded-full bg-[#030814] border border-[#00E5FF]/60 p-0.5">
-                              <img
-                                src={getRuneIconUrl(keystoneId)}
-                                alt={getRuneName(keystoneId)}
-                                className="w-full h-full object-contain"
-                              />
-                              {subTree && (
-                                <img
-                                  src={`https://ddragon.leagueoflegends.com/cdn/img/${subTree.icon}`}
-                                  alt={subTree.name}
-                                  className="w-3 h-3 rounded-full bg-[#030814] absolute -bottom-0.5 -right-0.5"
-                                />
-                              )}
-                            </div>
-
-                            {variant.coreItems.slice(0, 3).map((itemId, idx) => (
-                              <img
-                                key={`${itemId}-${idx}`}
-                                src={`https://ddragon.leagueoflegends.com/cdn/${toDdragonVersion(activePatch)}/img/item/${itemId}.png`}
-                                alt={`Item ${itemId}`}
-                                onError={(e) => {
-                                  const target = e.target as HTMLImageElement;
-                                  if (!target.dataset.triedFallback) {
-                                    target.dataset.triedFallback = 'true';
-                                    target.src = `https://ddragon.leagueoflegends.com/cdn/16.23.1/img/item/${itemId}.png`;
-                                  }
-                                }}
-                                className="w-5 h-5 rounded border border-[#1E355B] bg-[#030814]"
-                              />
-                            ))}
-                          </div>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Explicación Táctica de las Runas */}
-              <div className="bg-[#030814] p-3 border border-[#16335F] p3r-cut-tr space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-[10px] text-[#00E5FF] uppercase tracking-wider font-black font-p3r-head">
-                    Sinergia Runas ↔ Build
+          {/* HUB INTERACTIVO: TIRA HORIZONTAL DE VARIANTES + GRID ESPACIOSO DE 2 COLUMNAS (7 cols Runas + 5 cols Build) */}
+          <div className="space-y-6">
+            {/* Tira Horizontal de Variantes de Build & Runas */}
+            <div className="bg-[#050E20] border-2 border-[#16335F] p3r-bevel p3r-shadow-hard p-5 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#16335F]">
+                <div className="flex flex-wrap items-center gap-3">
+                  <div className="flex items-center space-x-2 text-xs font-black text-[#00E676] uppercase tracking-wider font-p3r-head">
+                    <span className="w-2 h-2 bg-[#FF1E56] transform rotate-45" />
+                    <span>Esmeralda+ Builds & Variantes ({buildVariants.length})</span>
+                  </div>
+                  <span className="text-[11px] text-[#7E9BB8] font-mono hidden md:inline">
+                    {recommendation.runesRecommendation?.rationale ||
+                      'Al cambiar de variante, se sincronizan runas, objetos, botas y hechizos.'}
                   </span>
-                  {customRunes && (
-                    <button
-                      type="button"
-                      onClick={() => setCustomRunes(null)}
-                      className="text-[10px] text-[#FFE277] hover:underline font-mono cursor-pointer"
-                    >
-                      ↺ Restaurar estándar
-                    </button>
-                  )}
                 </div>
-                <p className="text-[11px] text-[#CBD5E1] leading-relaxed">
-                  {recommendation.runesRecommendation?.rationale ||
-                    'Al cambiar la página de runas o la variante de build, el orden de objetos, botas y hechizos se adapta automáticamente.'}
-                </p>
+
+                {/* Tabs de Filtro: Mejor | Win Rate | Popular */}
+                <div className="grid grid-cols-3 gap-1 bg-[#030814] p-1 border border-[#16335F] shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setBuildFilter('best')}
+                    className={`px-3 py-1.5 text-[11px] font-black uppercase tracking-wider transition cursor-pointer font-p3r-head ${
+                      buildFilter === 'best'
+                        ? 'bg-[#FFFFFF] text-[#030814] border-l-2 border-[#FF1E56]'
+                        : 'text-[#7E9BB8] hover:text-white'
+                    }`}
+                  >
+                    Mejor
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBuildFilter('winrate')}
+                    className={`px-3 py-1.5 text-[11px] font-black uppercase tracking-wider transition cursor-pointer font-p3r-head ${
+                      buildFilter === 'winrate'
+                        ? 'bg-[#00E5FF] text-[#030814]'
+                        : 'text-[#7E9BB8] hover:text-white'
+                    }`}
+                  >
+                    Win Rate
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBuildFilter('popular')}
+                    className={`px-3 py-1.5 text-[11px] font-black uppercase tracking-wider transition cursor-pointer font-p3r-head ${
+                      buildFilter === 'popular'
+                        ? 'bg-[#0B5CFF] text-white'
+                        : 'text-[#7E9BB8] hover:text-white'
+                    }`}
+                  >
+                    Popular
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3.5">
+                {sortedVariantIndices.map((vIdx) => {
+                  const variant = buildVariants[vIdx];
+                  if (!variant) return null;
+                  const isSelected = vIdx === selectedVariantIndex;
+                  const keystoneId = variant.runePage?.primaryRuneIds?.[0] || 8005;
+                  const subTree = getRuneTreeById(variant.runePage?.secondaryPageId || 8300);
+
+                  return (
+                    <button
+                      key={variant.id || vIdx}
+                      type="button"
+                      onClick={() => {
+                        setSelectedVariantIndex(vIdx);
+                        setCustomRunes(null);
+                        if (autoImportEnabled) {
+                          aplicarRunasYBuild(recommendation, viewMode, variant, null);
+                        }
+                      }}
+                      className={`relative w-full text-left p-3.5 border-2 transition-all cursor-pointer p3r-cut-tr overflow-hidden ${
+                        isSelected
+                          ? 'bg-white text-[#020A1B] border-[#1CE8FF] p3r-shadow-blue'
+                          : 'bg-[#030814] text-white border-[#16335F] hover:border-[#0066FF] hover:bg-[#071226]'
+                      }`}
+                    >
+                      {isSelected && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute left-0 top-0 bottom-0 w-1.5 bg-[#FF1E56]"
+                        />
+                      )}
+
+                      <div className="flex items-center justify-between mb-2 pl-1">
+                        <span
+                          className={`text-xs font-black truncate pr-2 font-p3r-head ${
+                            isSelected ? 'text-[#072B7A]' : 'text-white'
+                          }`}
+                        >
+                          {variant.label}
+                        </span>
+                        <span
+                          className={`px-1.5 py-0.5 text-[11px] font-mono font-black shrink-0 ${
+                            isSelected
+                              ? 'bg-[#FF1E56] text-white'
+                              : variant.winRate >= 52
+                              ? 'bg-[#00E676]/20 text-[#00E676] border border-[#00E676]/40'
+                              : 'bg-[#00E5FF]/15 text-[#00E5FF] border border-[#00E5FF]/30'
+                          }`}
+                        >
+                          {variant.winRate.toFixed(1)}%
+                        </span>
+                      </div>
+
+                      <div className="flex items-center justify-between mt-2 pl-1">
+                        <span
+                          className={`text-[10px] font-mono font-bold ${
+                            isSelected ? 'text-[#1E3A8A]' : 'text-[#94A3B8]'
+                          }`}
+                        >
+                          {variant.play.toLocaleString()} GAMES
+                        </span>
+
+                        {/* Icono de Runa Clave + Sub-rama + 3 Objetos Principales */}
+                        <div className="flex items-center space-x-1">
+                          <div
+                            className={`relative w-6 h-6 rounded-full border p-0.5 ${
+                              isSelected ? 'bg-[#031233] border-[#0B4CD6]' : 'bg-[#030814] border-[#00E5FF]/60'
+                            }`}
+                          >
+                            <img
+                              src={getRuneIconUrl(keystoneId)}
+                              alt={getRuneName(keystoneId)}
+                              className="w-full h-full object-contain"
+                            />
+                            {subTree && (
+                              <img
+                                src={`https://ddragon.leagueoflegends.com/cdn/img/${subTree.icon}`}
+                                alt={subTree.name}
+                                className="w-3 h-3 rounded-full bg-[#030814] absolute -bottom-0.5 -right-0.5"
+                              />
+                            )}
+                          </div>
+
+                          {variant.coreItems.slice(0, 3).map((itemId, idx) => (
+                            <img
+                              key={`${itemId}-${idx}`}
+                              src={`https://ddragon.leagueoflegends.com/cdn/${toDdragonVersion(activePatch)}/img/item/${itemId}.png`}
+                              alt={`Item ${itemId}`}
+                              onError={(e) => {
+                                const target = e.target as HTMLImageElement;
+                                if (!target.dataset.triedFallback) {
+                                  target.dataset.triedFallback = 'true';
+                                  target.src = `https://ddragon.leagueoflegends.com/cdn/16.24.1/img/item/${itemId}.png`;
+                                }
+                              }}
+                              className="w-5 h-5 border border-[#1E355B] bg-[#030814]"
+                            />
+                          ))}
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
-            {/* COLUMNA CENTRAL (5 cols): Árbol Visual e Interactivo de Runas */}
-            <div className="xl:col-span-5">
-              <InteractiveRuneTree
-                primaryStyleId={
-                  customRunes?.primaryStyleId ??
-                  activeVariant?.runePage?.primaryPageId ??
-                  recommendation.runesRecommendation?.primaryStyleId ??
-                  8000
-                }
-                subStyleId={
-                  customRunes?.subStyleId ??
-                  activeVariant?.runePage?.secondaryPageId ??
-                  recommendation.runesRecommendation?.subStyleId ??
-                  8100
-                }
-                selectedPerkIds={
-                  customRunes?.selectedPerkIds ||
-                  (activeVariant?.runePage
-                    ? [
-                        ...(activeVariant.runePage.primaryRuneIds || []),
-                        ...(activeVariant.runePage.secondaryRuneIds || []),
-                        ...(activeVariant.runePage.statModIds || []),
-                      ]
-                    : undefined) ||
-                  recommendation.runesRecommendation?.selectedPerkIds || [
-                    8005, 9111, 9104, 8014, 8139, 8135, 5005, 5008, 5011,
-                  ]
-                }
-                runeOptions={buildVariants.map((v) => v.runePage)}
-                selectedOptionIndex={selectedVariantIndex}
-                onSelectRuneOption={(idx) => {
-                  setSelectedVariantIndex(idx);
-                  setCustomRunes(null);
-                  const chosen = buildVariants[idx];
-                  if (autoImportEnabled && chosen) {
-                    aplicarRunasYBuild(recommendation, viewMode, chosen, null);
+            {/* GRID ESPACIOSO DE 2 COLUMNAS: ÁRBOL DE RUNAS (7 cols) + OBJETOS/HECHIZOS (5 cols) */}
+            <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+              {/* COLUMNA IZQUIERDA (7 cols): Árbol Visual e Interactivo de Runas */}
+              <div className="xl:col-span-7">
+                <InteractiveRuneTree
+                  primaryStyleId={
+                    customRunes?.primaryStyleId ??
+                    activeVariant?.runePage?.primaryPageId ??
+                    recommendation.runesRecommendation?.primaryStyleId ??
+                    8000
                   }
-                }}
-                onCustomPerksChange={(newPrimary, newSub, newPerks) => {
-                  const customized = {
-                    primaryStyleId: newPrimary,
-                    subStyleId: newSub,
-                    selectedPerkIds: newPerks,
-                  };
-                  setCustomRunes(customized);
-                  if (autoImportEnabled) {
-                    aplicarRunasYBuild(recommendation, viewMode, activeVariant, customized);
+                  subStyleId={
+                    customRunes?.subStyleId ??
+                    activeVariant?.runePage?.secondaryPageId ??
+                    recommendation.runesRecommendation?.subStyleId ??
+                    8100
                   }
-                }}
-              />
-            </div>
+                  selectedPerkIds={
+                    customRunes?.selectedPerkIds ||
+                    (activeVariant?.runePage
+                      ? [
+                          ...(activeVariant.runePage.primaryRuneIds || []),
+                          ...(activeVariant.runePage.secondaryRuneIds || []),
+                          ...(activeVariant.runePage.statModIds || []),
+                        ]
+                      : undefined) ||
+                    recommendation.runesRecommendation?.selectedPerkIds || [
+                      8005, 9111, 9104, 8014, 8139, 8135, 5005, 5008, 5011,
+                    ]
+                  }
+                  runeOptions={buildVariants.map((v) => v.runePage)}
+                  selectedOptionIndex={selectedVariantIndex}
+                  onSelectRuneOption={(idx) => {
+                    setSelectedVariantIndex(idx);
+                    setCustomRunes(null);
+                    const chosen = buildVariants[idx];
+                    if (autoImportEnabled && chosen) {
+                      aplicarRunasYBuild(recommendation, viewMode, chosen, null);
+                    }
+                  }}
+                  onCustomPerksChange={(newPrimary, newSub, newPerks) => {
+                    const customized = {
+                      primaryStyleId: newPrimary,
+                      subStyleId: newSub,
+                      selectedPerkIds: newPerks,
+                    };
+                    setCustomRunes(customized);
+                    if (autoImportEnabled) {
+                      aplicarRunasYBuild(recommendation, viewMode, activeVariant, customized);
+                    }
+                  }}
+                  onImportSelectedRunes={(page) => aplicarSoloRunaSeleccionada(page)}
+                  isImportingRunes={runeImportStatus === 'importing'}
+                  importFeedback={{ status: runeImportStatus, message: runeImportMsg }}
+                  isCustomized={Boolean(customRunes)}
+                  onResetCustom={() => setCustomRunes(null)}
+                />
+              </div>
 
-            {/* COLUMNA DERECHA (4 cols): Hechizos, Objetos Vinculados a la Runa y Habilidades 1-18 */}
-            <div className="xl:col-span-4">
-              <BuildVisualizer
-                build={
-                  recommendation.buildRecommendation || {
-                    startingItems: [1055, 2003],
-                    coreItems: [3031, 3046, 3036],
-                    situationalItems: [3026, 3139],
-                    boots: 3006,
-                    rationale: 'Build competitiva estándar',
+              {/* COLUMNA DERECHA (5 cols): Hechizos, Objetos Vinculados a la Runa */}
+              <div className="xl:col-span-5">
+                <BuildVisualizer
+                  build={
+                    recommendation.buildRecommendation || {
+                      startingItems: [1055, 2003],
+                      coreItems: [3031, 3046, 3036],
+                      situationalItems: [3026, 3139],
+                      boots: 3006,
+                      rationale: 'Build competitiva estándar',
+                    }
                   }
-                }
-                skillOrder={
-                  recommendation.skillOrder || {
-                    priority: 'Q > W > E',
-                    firstThreeLevels: ['Q', 'W', 'E'],
-                    rationale: 'Prioridad de habilidades recomendada',
+                  skillOrder={
+                    recommendation.skillOrder || {
+                      priority: 'Q > W > E',
+                      firstThreeLevels: ['Q', 'W', 'E'],
+                      rationale: 'Prioridad de habilidades recomendada',
+                    }
                   }
-                }
-                patch={activePatch}
-                activeVariant={activeVariant}
-                summonerSpells={recommendation.opggData?.summonerSpells}
-                compactSidePanel={false}
-                hideSkillTable={true}
-              />
+                  patch={activePatch}
+                  activeVariant={activeVariant}
+                  summonerSpells={recommendation.opggData?.summonerSpells}
+                  compactSidePanel={false}
+                  hideSkillTable={true}
+                />
+              </div>
             </div>
           </div>
 

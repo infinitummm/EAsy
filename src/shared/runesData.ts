@@ -686,6 +686,99 @@ export function getRuneIconUrl(id: number): string {
   return `${DDRAGON_IMG_BASE}perk-images/Styles/7201_Precision.png`;
 }
 
+export const OBSOLETE_PERK_REPLACEMENTS: Record<number, number> = {
+  8138: 8140, // Colección de Ojos -> Recuerdo macabro
+  8136: 8141, // Poro Fantasma -> Guardián de profundidad
+  8120: 8137, // Guardián Zombi -> Sexto sentido
+  5002: 5011, // Armadura obsoleta -> Vida plana (+65 HP)
+  5003: 5011, // Resistencia Mágica obsoleta -> Vida plana (+65 HP)
+};
+
+export interface SanitizedRunePagePerks {
+  primaryStyleId: number;
+  subStyleId: number;
+  selectedPerkIds: number[];
+}
+
+function findRuneRowInTree(tree: RuneTreeDefinition, perkId: number, minSlot = 1, maxSlot = 3): number {
+  for (let slotIdx = minSlot; slotIdx <= maxSlot; slotIdx++) {
+    if (tree.slots[slotIdx]?.some((r) => r.id === perkId)) {
+      return slotIdx;
+    }
+  }
+  return -1;
+}
+
+/**
+ * Sanitiza y valida una página completa de runas (estilos, 4 primarias, 2 secundarias en filas distintas y 3 shards T14+).
+ */
+export function sanitizeRunePagePerks(
+  primaryStyleId: number,
+  subStyleId: number,
+  perkIds: number[]
+): SanitizedRunePagePerks {
+  const validPrimaryStyleId = TREE_LOOKUP.has(primaryStyleId) ? primaryStyleId : RUNE_TREES[0].id;
+  const primaryTree = getRuneTreeById(validPrimaryStyleId);
+
+  const validSubStyleId =
+    TREE_LOOKUP.has(subStyleId) && subStyleId !== validPrimaryStyleId
+      ? subStyleId
+      : RUNE_TREES.find((t) => t.id !== validPrimaryStyleId)?.id || 8200;
+  const secondaryTree = getRuneTreeById(validSubStyleId);
+
+  const rawPerks = Array.isArray(perkIds) ? perkIds : [];
+  const mappedPerks = rawPerks.map((id) => OBSOLETE_PERK_REPLACEMENTS[id] ?? id);
+
+  // Slots 0..3: Keystone + 3 runas menores de la rama primaria
+  const primaryCandidateSlice = mappedPerks.slice(0, 4);
+  const sanitizedPrimary = [0, 1, 2, 3].map((slotIdx) => {
+    const slotRunes = primaryTree.slots[slotIdx] || [];
+    const direct = mappedPerks[slotIdx];
+    if (slotRunes.some((r) => r.id === direct)) {
+      return direct;
+    }
+    const matchingFromSlice = primaryCandidateSlice.find((id) =>
+      slotRunes.some((r) => r.id === id)
+    );
+    return matchingFromSlice ?? slotRunes[0]?.id ?? 0;
+  });
+
+  // Slots 4..5: 2 runas secundarias distintas de 2 filas diferentes (slots 1..3) de secondaryTree
+  const sanitizedSecondary: number[] = [];
+  const usedRows = new Set<number>();
+
+  for (const candidateId of mappedPerks.slice(4, 6)) {
+    if (sanitizedSecondary.length >= 2) break;
+    const row = findRuneRowInTree(secondaryTree, candidateId, 1, 3);
+    if (row >= 1 && row <= 3 && !usedRows.has(row) && !sanitizedSecondary.includes(candidateId)) {
+      sanitizedSecondary.push(candidateId);
+      usedRows.add(row);
+    }
+  }
+
+  for (let row = 1; row <= 3 && sanitizedSecondary.length < 2; row++) {
+    if (usedRows.has(row)) continue;
+    const fallbackRune = secondaryTree.slots[row]?.find((r) => !sanitizedSecondary.includes(r.id));
+    if (fallbackRune) {
+      sanitizedSecondary.push(fallbackRune.id);
+      usedRows.add(row);
+    }
+  }
+
+  // Slots 6..8: Stat shards válidos para Temporada 14+
+  const sanitizedShards = [0, 1, 2].map((rowIdx) => {
+    const validIds = STAT_SHARDS_ROWS[rowIdx].map((s) => s.id);
+    const candidate = mappedPerks[6 + rowIdx];
+    return validIds.includes(candidate) ? candidate : validIds[0];
+  });
+
+  return {
+    primaryStyleId: validPrimaryStyleId,
+    subStyleId: validSubStyleId,
+    selectedPerkIds: [...sanitizedPrimary, ...sanitizedSecondary, ...sanitizedShards],
+  };
+}
+
 export function getRuneName(id: number): string {
   const tree = TREE_LOOKUP.get(id);
   if (tree) return tree.name;

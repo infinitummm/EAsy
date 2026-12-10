@@ -203,7 +203,7 @@ export const AbilityMaxOrderGrid: React.FC<{
 export const BuildVisualizer: React.FC<BuildVisualizerProps> = ({
   build,
   skillOrder,
-  patch = '16.20.1',
+  patch = '16.24.1',
   activeVariant,
   summonerSpells,
   fullSkillOrder,
@@ -376,7 +376,7 @@ export const BuildVisualizer: React.FC<BuildVisualizerProps> = ({
                       const target = e.target as HTMLImageElement;
                       if (!target.dataset.triedFallback) {
                         target.dataset.triedFallback = 'true';
-                        target.src = `https://ddragon.leagueoflegends.com/cdn/16.23.1/img/item/${id}.png`;
+                        target.src = `https://ddragon.leagueoflegends.com/cdn/16.24.1/img/item/${id}.png`;
                       }
                     }}
                     className="w-10 h-10 border border-[#16335F] bg-[#050E20] object-cover group-hover:border-[#00E5FF] transition-colors"
@@ -401,7 +401,7 @@ export const BuildVisualizer: React.FC<BuildVisualizerProps> = ({
                   const target = e.target as HTMLImageElement;
                   if (!target.dataset.triedFallback) {
                     target.dataset.triedFallback = 'true';
-                    target.src = `https://ddragon.leagueoflegends.com/cdn/16.23.1/img/item/${bootsId}.png`;
+                    target.src = `https://ddragon.leagueoflegends.com/cdn/16.24.1/img/item/${bootsId}.png`;
                   }
                 }}
                 className="w-10 h-10 border-2 border-[#00E5FF] bg-[#050E20] object-cover shrink-0"
@@ -436,7 +436,7 @@ export const BuildVisualizer: React.FC<BuildVisualizerProps> = ({
                         const target = e.target as HTMLImageElement;
                         if (!target.dataset.triedFallback) {
                           target.dataset.triedFallback = 'true';
-                          target.src = `https://ddragon.leagueoflegends.com/cdn/16.23.1/img/item/${step.itemId}.png`;
+                          target.src = `https://ddragon.leagueoflegends.com/cdn/16.24.1/img/item/${step.itemId}.png`;
                         }
                       }}
                       className={`w-11 h-11 object-cover bg-[#050E20] transition-colors ${
@@ -482,7 +482,7 @@ export const BuildVisualizer: React.FC<BuildVisualizerProps> = ({
                     const target = e.target as HTMLImageElement;
                     if (!target.dataset.triedFallback) {
                       target.dataset.triedFallback = 'true';
-                      target.src = `https://ddragon.leagueoflegends.com/cdn/16.23.1/img/item/${id}.png`;
+                      target.src = `https://ddragon.leagueoflegends.com/cdn/16.24.1/img/item/${id}.png`;
                     }
                   }}
                   className="w-9 h-9 border border-[#FFE277] bg-[#030814] shrink-0 object-cover"
@@ -521,7 +521,7 @@ export const BuildVisualizer: React.FC<BuildVisualizerProps> = ({
                       const target = e.target as HTMLImageElement;
                       if (!target.dataset.triedFallback) {
                         target.dataset.triedFallback = 'true';
-                        target.src = `https://ddragon.leagueoflegends.com/cdn/16.23.1/img/item/${itemId}.png`;
+                        target.src = `https://ddragon.leagueoflegends.com/cdn/16.24.1/img/item/${itemId}.png`;
                       }
                     }}
                     className="w-9 h-9 border border-[#16335F] bg-[#030814] shrink-0"

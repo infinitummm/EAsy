@@ -2,7 +2,7 @@ import { GeminiMatchupRecommendation, Role } from './types';
 import { getChampionName } from './champions';
 
 /**
- * Base de datos táctica de contingencia y builds hiperprecisas de League of Legends Parche 26.23 (Temporada 2026).
+ * Base de datos táctica de contingencia y builds hiperprecisas de League of Legends Parche 26.24 (Temporada 2026).
  * Garantiza que cada campeón y cada posición reciban objetos, runas y órdenes de habilidades exactos
  * y vigentes, incluso sin conexión a OP.GG MCP.
  */
@@ -29,7 +29,7 @@ interface ChampionBuildProfile {
 }
 
 /**
- * Perfiles específicos de élite para campeones populares / representativos en el Parche 26.23.
+ * Perfiles específicos de élite para campeones populares / representativos en el Parche 26.24.
  */
 const CHAMPION_PROFILES: Record<number, ChampionBuildProfile> = {
   // Caitlyn (ID 51)
@@ -199,7 +199,7 @@ const CHAMPION_PROFILES: Record<number, ChampionBuildProfile> = {
     ],
     primaryStyleId: 8100, // Dominación
     subStyleId: 8300,     // Inspiración
-    selectedPerkIds: [8112, 8143, 8138, 8106, 8304, 8345, 5008, 5008, 5011],
+    selectedPerkIds: [8112, 8143, 8140, 8106, 8304, 8345, 5008, 5008, 5011],
     runesRationale: 'Electrocutar para intercambios explosivos con Encanto + Orbe. Cazador Definitivo reduce el enfriamiento de la R.',
     buildRationale: 'Malignidad acelera la habilidad definitiva e inunda el suelo de quemadura mágica.',
     skillPriority: ['Q', 'W', 'E', 'R'],
@@ -251,7 +251,7 @@ const CHAMPION_PROFILES: Record<number, ChampionBuildProfile> = {
     ],
     primaryStyleId: 8100, // Dominación
     subStyleId: 8000,     // Precisión
-    selectedPerkIds: [8128, 8143, 8138, 8106, 9101, 8014, 5008, 5008, 5011],
+    selectedPerkIds: [8128, 8143, 8140, 8106, 9101, 8014, 5008, 5008, 5011],
     runesRationale: 'Cosecha Oscura y Cazador Definitivo maximizan el impacto de ejecuciones con Réquiem en cualquier carril.',
     buildRationale: 'Quemadura combinada con Antorcha y Liandry para aniquilar la línea inferior y controlar dragones pasivamente.',
     skillPriority: ['Q', 'E', 'W', 'R'],
@@ -326,7 +326,7 @@ const CHAMPION_PROFILES: Record<number, ChampionBuildProfile> = {
     ],
     primaryStyleId: 8100, // Dominación
     subStyleId: 8200,     // Brujería
-    selectedPerkIds: [8112, 8143, 8138, 8106, 8275, 8236, 5008, 5008, 5011],
+    selectedPerkIds: [8112, 8143, 8140, 8106, 8275, 8236, 5008, 5008, 5011],
     runesRationale: 'Electrocutar para ejecutar con combo de sombra y Trascendencia para reducir enfriamientos al matar.',
     buildRationale: 'Máxima letalidad y aceleración de habilidad para ejecutar al carry prioritario.',
     skillPriority: ['Q', 'E', 'W', 'R'],
@@ -339,7 +339,7 @@ const CHAMPION_PROFILES: Record<number, ChampionBuildProfile> = {
     winCondition: 'Cazar a los objetivos frágiles antes del inicio de las peleas por el dragón.'
   },
 
-  // Lee Sin (ID 64) - Luchador Jungla (Parche 26.23 OP.GG Esmeralda+)
+  // Lee Sin (ID 64) - Luchador Jungla (Parche 26.24 OP.GG Esmeralda+)
   64: {
     primaryRole: 'JUNGLE',
     startingItems: [1101, 2003], // Cría de Garraígnis + Poción de Vida
@@ -706,7 +706,7 @@ function getArchetypeProfile(role: Role, championId?: number): ChampionBuildProf
       ],
       primaryStyleId: 8100, // Dominación
       subStyleId: 8200,     // Brujería
-      selectedPerkIds: [8112, 8143, 8138, 8106, 8275, 8236, 5008, 5008, 5011],
+      selectedPerkIds: [8112, 8143, 8140, 8106, 8275, 8236, 5008, 5008, 5011],
       runesRationale: 'Electrocutar para ejecutar combos instantáneos y Cazador Definitivo para tener la R en cada rotación.',
       buildRationale: 'Máxima letalidad y aceleración para ejecutar objetivos frágiles de una rotación.',
       skillPriority: ['Q', 'E', 'W', 'R'],
@@ -921,9 +921,9 @@ export function getAccurateFallbackRecommendation(params: {
     championId: params.championId,
     opponentChampionId: params.opponentId,
     assignedRole: params.role,
-    patchVersion: params.patch || '26.23',
+    patchVersion: params.patch || '26.24',
     difficultyRating: 5,
-    matchupSummary: `Análisis competitivo del Parche ${params.patch || '26.23'} para ${champName} contra ${oppName} en ${params.role} (Ajustes tácticos locales de respaldo). Mantén el control de objetivos y respeta los picos de poder tempranos.`,
+    matchupSummary: `Análisis competitivo del Parche ${params.patch || '26.24'} para ${champName} contra ${oppName} en ${params.role} (Ajustes tácticos locales de respaldo). Mantén el control de objetivos y respeta los picos de poder tempranos.`,
     runesRecommendation: {
       primaryStyleId: profile.primaryStyleId,
       subStyleId: profile.subStyleId,

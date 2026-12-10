@@ -26,8 +26,8 @@
 body:not(.overlay-body) {
   margin: 0;
   padding: 0;
-  background-color: #020A1B;
-  color: #E6F0FA;
+  background-color: #031233;
+  color: #F4F9FF;
   overflow: hidden;
 }
 
@@ -45,29 +45,30 @@ body.overlay-body {
   height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: #020A1B;
+  background: #031233;
 }
 ::-webkit-scrollbar-thumb {
-  background: #184282;
+  background: #1444A8;
 }
 ::-webkit-scrollbar-thumb:hover {
   background: #1CE8FF;
 }
 
-/* Dark Hour Ocean Stage Background (GPU-friendly gradients, zero blur) */
+/* Luminous Underwater Cerulean Stage Background (GPU-only, zero blur) */
+.p3r-bg-cerulean,
 .p3r-bg-darkhour {
-  background-color: #020A1B;
+  background-color: #031233;
   background-image:
-    radial-gradient(ellipse 85% 65% at 78% 12%, rgba(11, 92, 255, 0.22), transparent 62%),
-    radial-gradient(ellipse 60% 55% at 15% 88%, rgba(28, 232, 255, 0.11), transparent 58%),
-    linear-gradient(155deg, #020A1B 0%, #041330 48%, #020A1B 100%);
+    radial-gradient(ellipse 80% 60% at 84% 8%, rgba(28, 232, 255, 0.22), transparent 60%),
+    radial-gradient(ellipse 68% 58% at 22% 90%, rgba(11, 76, 214, 0.38), transparent 64%),
+    linear-gradient(155deg, #031233 0%, #072B7A 52%, #0B4CD6 100%);
 }
 
 .p3r-grid-overlay {
   background-image:
-    linear-gradient(rgba(28, 232, 255, 0.035) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(28, 232, 255, 0.035) 1px, transparent 1px);
-  background-size: 36px 36px;
+    linear-gradient(rgba(28, 232, 255, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(28, 232, 255, 0.045) 1px, transparent 1px);
+  background-size: 38px 38px;
 }
 
 .p3r-hatch {
@@ -83,8 +84,8 @@ body.overlay-body {
 .p3r-hatch-active {
   background-image: repeating-linear-gradient(
     -45deg,
-    rgba(28, 232, 255, 0.14),
-    rgba(28, 232, 255, 0.14) 2px,
+    rgba(255, 30, 86, 0.14),
+    rgba(255, 30, 86, 0.14) 2px,
     transparent 2px,
     transparent 6px
   );
@@ -92,28 +93,36 @@ body.overlay-body {
 
 /* Hard Shadows without blur */
 .p3r-shadow-hard {
-  box-shadow: 4px 4px 0px 0px rgba(0, 0, 0, 0.92);
+  box-shadow: 4px 4px 0px 0px rgba(2, 8, 24, 0.94);
 }
 
 .p3r-shadow-hard-lg {
-  box-shadow: 7px 7px 0px 0px rgba(0, 0, 0, 0.92);
+  box-shadow: 7px 7px 0px 0px rgba(2, 8, 24, 0.94);
 }
 
 .p3r-shadow-blue {
-  box-shadow: 5px 5px 0px 0px #0B4CF5;
+  box-shadow: 5px 5px 0px 0px #0B4CD6;
 }
 
 .p3r-shadow-cyan {
-  box-shadow: 4px 4px 0px 0px #0882A6;
+  box-shadow: 4px 4px 0px 0px #1CE8FF;
 }
 
 .p3r-shadow-crimson {
-  box-shadow: 4px 4px 0px 0px #8C0C2A;
+  box-shadow: 5px 5px 0px 0px #FF1E56;
+}
+
+.p3r-shadow-white {
+  box-shadow: 4px 4px 0px 0px #FFFFFF;
 }
 
 /* P3R Beveled & Angular Cut-paths */
 .p3r-bevel {
   clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px);
+}
+
+.p3r-bevel-sm {
+  clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
 }
 
 .p3r-cut-corner {
@@ -140,45 +149,82 @@ body.overlay-body {
   clip-path: polygon(0 0, 100% 0, calc(100% - 14px) 100%, 0 100%);
 }
 
-/* Persona 3 Reload Navigation Menu Items */
+/* Vertical Ghost Typography */
+.p3r-ghost-vertical {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+}
+
+/* Persona 3 Reload Navigation Menu Items (HABILIDAD / EQUIPAR style) */
 .p3r-menu-btn {
   position: relative;
-  transform: skewX(-10deg);
-  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1), background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+  transform: skewX(-12deg);
+  transition:
+    transform 140ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease;
 }
 
 .p3r-menu-btn:hover {
-  transform: skewX(-10deg) translateX(6px);
+  transform: skewX(-12deg) translateX(6px);
 }
 
 .p3r-menu-btn-active {
-  background: linear-gradient(90deg, #FFFFFF 0%, #C6F8FF 58%, #1CE8FF 100%);
-  color: #020A1B;
-  box-shadow: 6px 5px 0px 0px #0B5CFF;
-  border-left: 5px solid #0B5CFF;
-  transform: skewX(-10deg) translateX(6px);
+  background: #FFFFFF;
+  color: #072B7A;
+  border-left: 6px solid #FF1E56;
+  box-shadow:
+    -6px 5px 0px 0px #FF1E56,
+    6px 6px 0px 0px #020919;
+  transform: skewX(-12deg) translateX(8px);
 }
 
-.p3r-menu-unskew {
-  transform: skewX(10deg);
+.p3r-menu-btn-active::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 10px;
+  width: 14px;
+  height: 100%;
+  background: #FF1E56;
+  transform: skewX(-14deg);
+  pointer-events: none;
 }
 
-/* P3R Card Surface */
+.p3r-menu-unskew,
+.p3r-menu-btn-content {
+  transform: skewX(12deg);
+}
+
+/* P3R Card Surfaces */
 .p3r-card {
-  background: linear-gradient(160deg, #071736 0%, #040E24 100%);
-  border: 2px solid #184282;
+  background: linear-gradient(155deg, rgba(7, 43, 122, 0.55) 0%, rgba(3, 18, 51, 0.94) 100%);
+  border: 2px solid #1C54C7;
 }
 
 .p3r-card-active {
-  background: linear-gradient(160deg, #09204A 0%, #05112B 100%);
+  background: linear-gradient(155deg, rgba(11, 76, 214, 0.55) 0%, rgba(4, 21, 61, 0.96) 100%);
   border: 2px solid #1CE8FF;
+}
+
+.p3r-card-white {
+  background: #FFFFFF;
+  color: #031233;
+  border: 2px solid #FFFFFF;
 }
 
 /* Skew Utilities */
 .p3r-skew {
-  transform: skewX(-8deg);
+  transform: skewX(-10deg);
 }
 .p3r-unskew {
+  transform: skewX(10deg);
+}
+.p3r-skew-8 {
+  transform: skewX(-8deg);
+}
+.p3r-unskew-8 {
   transform: skewX(8deg);
 }
 
@@ -197,11 +243,11 @@ body.overlay-body {
 @keyframes p3r-slide-in {
   from {
     opacity: 0;
-    transform: translateX(-14px) skewX(-8deg);
+    transform: translateX(-14px) skewX(-10deg);
   }
   to {
     opacity: 1;
-    transform: translateX(0) skewX(-8deg);
+    transform: translateX(0) skewX(-10deg);
   }
 }
 

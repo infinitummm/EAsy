@@ -101,7 +101,7 @@ export function App() {
   const [autoAcceptEnabled, setAutoAcceptEnabled] = useState(false);
   const [autoAcceptDelay, setAutoAcceptDelay] = useState(2);
   const [appVersion, setAppVersion] = useState('v2.1.0');
-  const [patchVersion, setPatchVersion] = useState('16.23.1');
+  const [patchVersion, setPatchVersion] = useState('16.24.1');
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [showAbout, setShowAbout] = useState(false);
   const [toast, setToast] = useState<ActionToast | null>(null);
@@ -139,7 +139,7 @@ export function App() {
         api.getSettings(),
         api.getAutoAcceptStatus?.() ?? Promise.resolve(null),
         api.getAppVersion?.() ?? Promise.resolve('2.1.0'),
-        api.getPatchVersion?.() ?? Promise.resolve('16.23.1'),
+        api.getPatchVersion?.() ?? Promise.resolve('16.24.1'),
       ]);
 
       if (stateRes.status === 'fulfilled' && stateRes.value) {
@@ -294,9 +294,9 @@ export function App() {
 
   const renderFallback = () => (
     <div className="h-full flex items-center justify-center p-10">
-      <div className="bg-[#061430] border-2 border-[#184282] p3r-bevel px-6 py-4 flex items-center space-x-3 p3r-shadow-hard">
-        <span className="w-3 h-3 bg-[#1CE8FF] transform rotate-45 animate-pulse" />
-        <span className="font-p3r font-black uppercase tracking-widest text-xs text-[#1CE8FF]">
+      <div className="bg-[#04153B] border-2 border-[#1CE8FF] p3r-bevel px-6 py-4 flex items-center space-x-3 p3r-shadow-hard">
+        <span className="w-3 h-3 bg-[#FF1E56] transform rotate-45 animate-pulse" />
+        <span className="font-p3r font-black uppercase tracking-widest text-xs text-white">
           INVOCANDO MÓDULO SEES...
         </span>
       </div>
@@ -308,21 +308,31 @@ export function App() {
 
   return (
     <div
-      className={`h-screen w-screen overflow-hidden flex bg-[#020A1B] text-[#F4F9FF] font-sans select-none relative ${
+      className={`h-screen w-screen overflow-hidden flex bg-[#031233] text-[#F4F9FF] font-sans select-none relative ${
         settings.lowResourceMode ? 'p3r-eco-mode' : ''
       }`}
     >
-      {/* Fondo Dark Hour ultraligero */}
+      {/* Fondo Cerúleo subacuático ultraligero (cero blur) */}
       <P3rWaterBackdrop ecoMode={Boolean(settings.lowResourceMode)} />
 
       {/* Sidebar estilo Menú Persona 3 Reload */}
-      <aside className="relative z-20 w-[272px] shrink-0 h-full flex flex-col bg-[#030D24]/95 border-r-2 border-[#184282] p3r-hatch">
+      <aside className="relative z-20 w-[280px] shrink-0 h-full flex flex-col bg-[#031233] border-r-2 border-[#1C54C7] p3r-hatch overflow-hidden">
+        {/* Tipografía fantasma vertical gigante "MENU" en el borde izquierdo */}
+        <div
+          className="p3r-ghost-vertical absolute left-0.5 top-20 bottom-20 font-p3r font-black text-[76px] leading-none tracking-[0.14em] text-white/[0.045] pointer-events-none select-none z-0"
+          aria-hidden="true"
+        >
+          MENU
+        </div>
+
         {/* Franja diagonal superior de identidad SEES */}
-        <div className="relative px-5 pt-5 pb-4 border-b-2 border-[#184282] overflow-hidden">
-          <div className="absolute -right-8 -top-6 w-28 h-28 bg-[#0A62D0]/20 transform rotate-12 pointer-events-none" />
-          <div className="flex items-center justify-between">
+        <div className="relative z-10 px-5 pt-5 pb-4 border-b-2 border-[#1C54C7] bg-[#04153B] overflow-hidden">
+          <div className="absolute -right-6 -top-8 w-24 h-28 bg-[#0B4CD6]/45 transform -skew-x-[18deg] pointer-events-none" />
+          <div className="absolute right-0 top-0 bottom-0 w-1.5 bg-[#FF1E56] pointer-events-none" />
+
+          <div className="flex items-center justify-between relative">
             <div className="flex items-center space-x-3">
-              <div className="w-10 h-10 bg-[#1CE8FF] text-[#020A1B] p3r-bevel-sm flex items-center justify-center font-p3r font-black text-xl tracking-tighter shadow-[3px_3px_0px_#01050D]">
+              <div className="w-10 h-10 bg-white text-[#072B7A] p3r-bevel-sm flex items-center justify-center font-p3r font-black text-xl tracking-tighter shadow-[3px_3px_0px_#FF1E56]">
                 EA
               </div>
               <div>
@@ -330,7 +340,7 @@ export function App() {
                   <span className="font-p3r font-black text-xl tracking-wider text-white leading-none">
                     EAsy
                   </span>
-                  <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 bg-[#0A62D0] text-white p3r-skew">
+                  <span className="text-[10px] font-mono font-black px-2 py-0.5 bg-[#060911] border border-[#1CE8FF] text-[#1CE8FF] p3r-skew">
                     <span className="p3r-unskew inline-block">{displayPatch}</span>
                   </span>
                 </div>
@@ -343,12 +353,12 @@ export function App() {
 
           {/* Indicador de modo activo */}
           <div className="mt-3 flex items-center justify-between text-[10px] font-mono">
-            <span className="text-[#7DA8D6] uppercase tracking-wider">S.E.E.S. SYSTEM</span>
+            <span className="text-[#C6F8FF] uppercase tracking-wider font-bold">S.E.E.S. SYSTEM</span>
             <span
-              className={`px-2 py-0.5 font-bold uppercase ${
+              className={`px-2 py-0.5 font-black uppercase border ${
                 settings.lowResourceMode
-                  ? 'bg-[#00F0A8]/15 text-[#00F0A8] border border-[#00F0A8]/50'
-                  : 'bg-[#1CE8FF]/15 text-[#1CE8FF] border border-[#1CE8FF]/40'
+                  ? 'bg-[#031F18] text-[#00F0A8] border-[#00F0A8]'
+                  : 'bg-[#060911] text-[#1CE8FF] border-[#1CE8FF]/70'
               }`}
             >
               {settings.lowResourceMode ? 'MODO ECO ON' : 'P3R ENGINE'}
@@ -356,8 +366,8 @@ export function App() {
           </div>
         </div>
 
-        {/* Navegación principal estilo menú P3R */}
-        <nav className="flex-1 py-4 px-3 space-y-2 overflow-y-auto custom-scrollbar">
+        {/* Navegación principal estilo menú P3R (01..05 angulados) */}
+        <nav className="relative z-10 flex-1 py-4 pl-4 pr-3.5 space-y-2.5 overflow-y-auto custom-scrollbar">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const isActive = activeTab === item.id;
@@ -372,13 +382,15 @@ export function App() {
                 className={`p3r-menu-btn w-full text-left px-3.5 py-2.5 flex items-center justify-between group cursor-pointer ${
                   isActive
                     ? 'p3r-menu-btn-active'
-                    : 'hover:bg-[#081D45]/75 border border-transparent hover:border-[#184282]'
+                    : 'bg-[#04153B]/80 hover:bg-[#072B7A] border border-[#1C54C7]/60 hover:border-[#1CE8FF]'
                 }`}
               >
-                <div className="p3r-menu-btn-content flex items-center space-x-3 min-w-0">
+                <div className="p3r-menu-btn-content flex items-center space-x-2.5 min-w-0 pr-3">
                   <span
-                    className={`font-p3r font-black text-xs tracking-tighter w-6 shrink-0 ${
-                      isActive ? 'text-[#020A1B]/75' : 'text-[#4C719B] group-hover:text-[#1CE8FF]'
+                    className={`font-p3r font-black text-[11px] tracking-tighter px-1.5 py-0.5 shrink-0 ${
+                      isActive
+                        ? 'bg-[#060911] text-white'
+                        : 'text-[#1CE8FF] group-hover:text-white'
                     }`}
                   >
                     {item.num}
@@ -386,8 +398,8 @@ export function App() {
                   <div
                     className={`w-8 h-8 flex items-center justify-center shrink-0 p3r-bevel-sm ${
                       isActive
-                        ? 'bg-[#020A1B] text-[#1CE8FF]'
-                        : 'bg-[#061430] border border-[#184282] text-[#7DA8D6] group-hover:text-[#1CE8FF] group-hover:border-[#1CE8FF]'
+                        ? 'bg-[#072B7A] text-white'
+                        : 'bg-[#031233] border border-[#1C54C7] text-[#1CE8FF] group-hover:border-white group-hover:text-white'
                     }`}
                   >
                     <Icon className="w-4 h-4" />
@@ -395,14 +407,14 @@ export function App() {
                   <div className="min-w-0">
                     <div
                       className={`font-p3r font-black text-sm tracking-wider uppercase truncate ${
-                        isActive ? 'text-[#020A1B]' : 'text-[#F4F9FF]'
+                        isActive ? 'text-[#072B7A]' : 'text-white'
                       }`}
                     >
                       {item.label}
                     </div>
                     <div
                       className={`text-[10px] font-mono truncate ${
-                        isActive ? 'text-[#020A1B]/80 font-bold' : 'text-[#7DA8D6]'
+                        isActive ? 'text-[#072B7A]/80 font-bold' : 'text-[#92B8E6]'
                       }`}
                     >
                       {item.sublabel}
@@ -411,7 +423,7 @@ export function App() {
                 </div>
 
                 {showDraftPulse && (
-                  <span className="p3r-menu-btn-content px-1.5 py-0.5 text-[9px] font-p3r font-black bg-[#FF2352] text-white uppercase tracking-wider shrink-0">
+                  <span className="p3r-menu-btn-content px-1.5 py-0.5 text-[9px] font-p3r font-black bg-[#FF1E56] text-white uppercase tracking-wider shrink-0 mr-2">
                     LIVE
                   </span>
                 )}
@@ -420,53 +432,85 @@ export function App() {
           })}
         </nav>
 
-        {/* Tarjeta inferior de Estado LCU + Guía Rápida */}
-        <div className="p-3.5 border-t-2 border-[#184282] bg-[#020A1B]/90 space-y-2.5">
-          <div className="bg-[#061430] border border-[#184282] p3r-bevel-sm px-3 py-2.5">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center space-x-2">
-                <span
-                  className={`w-2.5 h-2.5 transform rotate-45 ${
-                    isLcuConnected
-                      ? 'bg-[#00F0A8]'
+        {/* Tarjeta P3R estilo Party-Card para Estado LCU + Guía Rápida */}
+        <div className="relative z-10 p-3.5 border-t-2 border-[#1C54C7] bg-[#031233] space-y-2.5">
+          <div className="bg-[#04153B] border-2 border-[#1C54C7] p3r-cut-tr p-3 shadow-[4px_4px_0px_#020818] relative overflow-hidden">
+            {/* Barra lateral estilo retrato Party P3R */}
+            <div
+              className={`absolute left-0 top-0 bottom-0 w-1.5 ${
+                isLcuConnected
+                  ? 'bg-[#00F0A8]'
+                  : lcuState === 'connecting'
+                    ? 'bg-[#FFE277]'
+                    : 'bg-[#FF1E56]'
+              }`}
+            />
+            <div className="pl-2">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center space-x-2 min-w-0">
+                  <span
+                    className={`w-2.5 h-2.5 transform rotate-45 shrink-0 ${
+                      isLcuConnected
+                        ? 'bg-[#00F0A8]'
+                        : lcuState === 'connecting'
+                          ? 'bg-[#FFE277]'
+                          : 'bg-[#FF1E56]'
+                    }`}
+                  />
+                  <span className="font-p3r font-black text-[11px] uppercase tracking-wider text-white truncate">
+                    {isLcuConnected
+                      ? 'LCU CONECTADO'
                       : lcuState === 'connecting'
-                        ? 'bg-[#FFD836]'
-                        : 'bg-[#FF2352]'
-                  }`}
-                />
-                <span className="font-p3r font-black text-[11px] uppercase tracking-wider text-white">
-                  {isLcuConnected
-                    ? 'LCU CONECTADO'
-                    : lcuState === 'connecting'
-                      ? 'CONECTANDO...'
-                      : 'LOL EN ESPERA'}
+                        ? 'CONECTANDO...'
+                        : 'LOL EN ESPERA'}
+                  </span>
+                </div>
+                <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 bg-[#060911] text-[#1CE8FF] border border-[#1C54C7] shrink-0">
+                  {gameflow}
                 </span>
               </div>
-              <span className="text-[10px] font-mono text-[#7DA8D6]">{gameflow}</span>
-            </div>
-            {lcuSummonerName && (
-              <div className="mt-1.5 text-[11px] font-mono text-[#1CE8FF] truncate">
-                {lcuSummonerName}
+
+              {/* Barra estilizada HP/SP de enlace LCU */}
+              <div className="mt-2 h-1.5 w-full bg-[#060911] overflow-hidden flex">
+                <div
+                  className={`h-full transition-all duration-300 ${
+                    isLcuConnected
+                      ? 'w-full bg-[#00F0A8]'
+                      : lcuState === 'connecting'
+                        ? 'w-1/2 bg-[#FFE277]'
+                        : 'w-1/5 bg-[#FF1E56]'
+                  }`}
+                />
               </div>
-            )}
+
+              {lcuSummonerName && (
+                <div className="mt-1.5 text-[11px] font-mono font-bold text-[#FFE277] truncate">
+                  {lcuSummonerName}
+                </div>
+              )}
+            </div>
           </div>
 
           <div className="flex items-center justify-between gap-2">
             <button
               type="button"
               onClick={() => setShowOnboarding(true)}
-              className="flex-1 flex items-center justify-center space-x-1.5 px-2.5 py-1.5 bg-[#061430] hover:bg-[#0D2B63] border border-[#184282] hover:border-[#1CE8FF] text-[#7DA8D6] hover:text-white text-[11px] font-p3r font-bold uppercase tracking-wider transition-colors cursor-pointer"
+              className="flex-1 flex items-center justify-center space-x-1.5 px-2.5 py-1.5 bg-[#04153B] hover:bg-white border border-[#1C54C7] hover:border-white text-[#C6F8FF] hover:text-[#072B7A] text-[11px] font-p3r font-black uppercase tracking-wider transition-colors cursor-pointer transform -skew-x-[8deg]"
             >
-              <HelpCircle className="w-3.5 h-3.5 text-[#1CE8FF]" />
-              <span>GUÍA</span>
+              <span className="transform skew-x-[8deg] inline-flex items-center space-x-1.5">
+                <HelpCircle className="w-3.5 h-3.5 text-[#1CE8FF]" />
+                <span>GUÍA</span>
+              </span>
             </button>
             <button
               type="button"
               onClick={() => setShowAbout(true)}
-              className="flex-1 flex items-center justify-center space-x-1.5 px-2.5 py-1.5 bg-[#061430] hover:bg-[#0D2B63] border border-[#184282] hover:border-[#1CE8FF] text-[#7DA8D6] hover:text-white text-[11px] font-p3r font-bold uppercase tracking-wider transition-colors cursor-pointer"
+              className="flex-1 flex items-center justify-center space-x-1.5 px-2.5 py-1.5 bg-[#060911] hover:bg-white border border-[#1C54C7] hover:border-white text-[#C6F8FF] hover:text-[#072B7A] text-[11px] font-p3r font-black uppercase tracking-wider transition-colors cursor-pointer transform -skew-x-[8deg]"
             >
-              <Zap className="w-3.5 h-3.5 text-[#FFD836]" />
-              <span>{appVersion}</span>
+              <span className="transform skew-x-[8deg] inline-flex items-center space-x-1.5">
+                <Zap className="w-3.5 h-3.5 text-[#FFE277]" />
+                <span>{appVersion}</span>
+              </span>
             </button>
           </div>
         </div>
@@ -541,20 +585,20 @@ export function App() {
 
       {/* Toast Táctico P3R de Acción Automática */}
       {toast && (
-        <div className="fixed bottom-5 right-5 z-50 bg-[#061430] border-2 border-[#1CE8FF] p3r-bevel p3r-shadow-cyan px-4 py-3 flex items-center space-x-3 max-w-sm">
-          <CheckCircle2 className="w-5 h-5 text-[#00F0A8] shrink-0" />
+        <div className="fixed bottom-5 right-5 z-50 bg-white text-[#031233] border-2 border-white border-l-4 border-l-[#FF1E56] p3r-bevel shadow-[5px_5px_0px_#1CE8FF] px-4 py-3 flex items-center space-x-3 max-w-sm">
+          <CheckCircle2 className="w-5 h-5 text-[#072B7A] shrink-0" />
           <div className="text-xs">
-            <div className="font-p3r font-black uppercase tracking-wider text-white">
+            <div className="font-p3r font-black uppercase tracking-wider text-[#072B7A]">
               {toast.tipo === 'ban' ? 'AUTO-BAN' : 'AUTO-PICK'} {toast.completada ? 'FIJADO' : 'HOVER'}
             </div>
-            <div className="text-[#7DA8D6] font-mono">
+            <div className="text-[#031233]/80 font-mono font-bold">
               {toastChamp ? toastChamp.name : `Campeón #${toast.championId}`}
             </div>
           </div>
           <button
             type="button"
             onClick={() => setToast(null)}
-            className="text-[#7DA8D6] hover:text-white p-1 cursor-pointer"
+            className="text-[#072B7A] hover:text-[#FF1E56] p-1 cursor-pointer"
             aria-label="Cerrar notificación"
           >
             <X className="w-4 h-4" />

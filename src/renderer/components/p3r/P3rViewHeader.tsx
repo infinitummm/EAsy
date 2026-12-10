@@ -8,7 +8,7 @@ interface P3rViewHeaderProps {
   ghostWord: string;
   artSrc?: string;
   badgeLabel?: string;
-  badgeVariant?: 'green' | 'red' | 'blue' | 'yellow' | 'cyan' | 'neutral';
+  badgeVariant?: 'green' | 'red' | 'blue' | 'yellow' | 'cyan' | 'neutral' | 'white' | 'crimson' | 'black';
   actions?: React.ReactNode;
 }
 
@@ -23,10 +23,16 @@ export const P3rViewHeader: React.FC<P3rViewHeaderProps> = ({
   actions,
 }) => {
   return (
-    <div className="relative overflow-hidden bg-[#05122B] border-2 border-[#184282] p3r-bevel p3r-shadow-hard-lg">
+    <div className="relative overflow-hidden bg-gradient-to-r from-[#031233] via-[#072B7A] to-[#0B4CD6] border-2 border-[#1CE8FF]/60 p3r-bevel p3r-shadow-hard-lg">
+      {/* Barra diagonal carmesí P3R en esquina derecha */}
+      <div
+        className="absolute right-0 top-0 bottom-0 w-3 bg-[#FF1E56] pointer-events-none"
+        aria-hidden="true"
+      />
+
       {/* Palabra fantasma gigante estilo menú Persona 3 Reload */}
       <div
-        className="absolute right-4 -bottom-5 text-6xl md:text-8xl font-black font-p3r uppercase text-[#0B5CFF]/15 pointer-events-none select-none tracking-tighter leading-none"
+        className="absolute right-6 -bottom-5 text-6xl md:text-8xl font-black font-p3r uppercase text-white/[0.08] pointer-events-none select-none tracking-tighter leading-none"
         aria-hidden="true"
       >
         {ghostWord}
@@ -45,30 +51,30 @@ export const P3rViewHeader: React.FC<P3rViewHeaderProps> = ({
             alt=""
             className="w-full h-full object-cover object-left"
           />
-          <div className="absolute inset-0 bg-gradient-to-r from-[#05122B] via-[#05122B]/30 to-transparent" />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#072B7A] via-[#072B7A]/35 to-transparent" />
         </div>
       )}
 
-      {/* Franja luminosa izquierda */}
-      <div className="absolute left-0 top-0 bottom-0 w-1.5 bg-gradient-to-b from-[#1CE8FF] via-[#0B5CFF] to-[#1CE8FF]" />
+      {/* Franja luminosa izquierda blanca + carmesí */}
+      <div className="absolute left-0 top-0 bottom-0 w-2 bg-gradient-to-b from-white via-[#1CE8FF] to-[#FF1E56]" />
 
-      <div className="absolute inset-0 p3r-hatch pointer-events-none opacity-65" />
+      <div className="absolute inset-0 p3r-hatch pointer-events-none opacity-60" />
 
       <div className="relative z-10 px-6 py-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <div className="flex flex-wrap items-center gap-2 mb-2">
-            <span className="px-2.5 py-0.5 bg-[#0B5CFF] text-white text-[10px] font-black tracking-widest uppercase transform -skew-x-10 font-p3r-head p3r-shadow-blue border-l-2 border-white">
-              <span className="transform skew-x-10 inline-block">{kicker}</span>
+          <div className="flex flex-wrap items-center gap-2.5 mb-2.5">
+            <span className="px-3 py-0.5 bg-white text-[#072B7A] text-[10px] font-black tracking-widest uppercase transform -skew-x-[12deg] font-p3r-head shadow-[3px_3px_0px_#FF1E56] border-l-4 border-[#FF1E56]">
+              <span className="transform skew-x-[12deg] inline-block">{kicker}</span>
             </span>
             {badgeLabel && <P3rBadge label={badgeLabel} variant={badgeVariant} />}
           </div>
 
-          <h1 className="text-3xl md:text-4xl font-black text-white tracking-wider font-p3r uppercase leading-none">
+          <h1 className="text-3xl md:text-4xl font-black text-white tracking-wider font-p3r uppercase leading-none drop-shadow-[2px_2px_0px_rgba(3,18,51,0.9)]">
             {title}
           </h1>
 
           {subtitle && (
-            <p className="text-xs text-[#89A8CC] mt-1.5 max-w-xl font-medium">
+            <p className="text-xs text-[#C6F8FF]/90 mt-2 max-w-xl font-medium">
               {subtitle}
             </p>
           )}

@@ -20,8 +20,8 @@ export const P3rMoonHud: React.FC<P3rMoonHudProps> = React.memo(({
   onToggleAutoAccept,
 }) => {
   const now = new Date();
-  const month = now.getMonth() + 1;
-  const day = now.getDate();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
   const weekday = WEEKDAYS_ES[now.getDay()] || 'LUN';
 
   const isConnected = lcuState === 'connected';
@@ -29,54 +29,88 @@ export const P3rMoonHud: React.FC<P3rMoonHudProps> = React.memo(({
   const phaseTag = gameflow === 'None' ? 'DARK HOUR' : formatGameflowPhase(gameflow).toUpperCase();
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 mb-5 pb-3 border-b border-[#184282]/70 select-none">
-      {/* Izquierda: Fecha y Fase estilo Calendario Persona 3 Reload */}
+    <div className="flex flex-wrap items-center justify-between gap-3 mb-5 pb-3.5 border-b-2 border-[#1C54C7]/60 select-none">
+      {/* Izquierda: Cinta de Fecha P3R (blanco / negro / carmesí) + Luna */}
       <div className="flex items-center space-x-3">
-        <div className="bg-[#061430] border-2 border-[#184282] px-3.5 py-1.5 transform -skew-x-10 p3r-shadow-blue flex items-center space-x-3">
-          <div className="transform skew-x-10 flex items-baseline space-x-1.5">
-            <span className="text-lg font-black font-p3r text-white leading-none">
+        <div className="flex items-stretch transform -skew-x-[12deg] shadow-[4px_4px_0px_#020818]">
+          {/* Bloque fecha blanco sólido */}
+          <div className="bg-white text-[#031233] px-3.5 py-1.5 border-l-4 border-[#FF1E56] flex items-baseline space-x-1.5">
+            <span className="transform skew-x-[12deg] inline-block text-lg font-black font-p3r leading-none">
               {month}/{day}
             </span>
-            <span className="text-[11px] font-black font-p3r-head text-[#1CE8FF] tracking-widest">
+            <span className="transform skew-x-[12deg] inline-block text-[11px] font-black font-p3r-head text-[#0B4CD6] tracking-widest">
               {weekday}
             </span>
           </div>
-          <span className="transform skew-x-10 h-4 w-[1.5px] bg-[#184282]" />
-          <div className="transform skew-x-10 flex items-center space-x-1.5">
+
+          {/* Slash carmesí divisor */}
+          <div className="w-2 bg-[#FF1E56]" />
+
+          {/* Bloque fase negro azabache */}
+          <div className="bg-[#060911] border border-[#1C54C7] border-l-0 px-3 py-1.5 flex items-center space-x-2">
             <span
-              className={`w-2 h-2 transform rotate-45 ${
-                isInDraft ? 'bg-[#FFE277]' : isConnected ? 'bg-[#00E676]' : 'bg-[#1CE8FF]'
+              className={`transform skew-x-[12deg] w-2 h-2 rotate-45 inline-block ${
+                isInDraft ? 'bg-[#FFE277]' : isConnected ? 'bg-[#00F0A8]' : 'bg-[#1CE8FF]'
               }`}
             />
-            <span className="text-[11px] font-mono font-bold text-[#C6F8FF] tracking-wider">
+            <span className="transform skew-x-[12deg] inline-block text-[11px] font-mono font-bold text-[#C6F8FF] tracking-wider">
               {phaseTag}
             </span>
           </div>
         </div>
 
-        {/* Luna P3R */}
+        {/* Luna P3R luminosa (SVG en capas, sin blur CSS) */}
         <div
-          className="hidden sm:flex items-center space-x-2 bg-[#040E24] border border-[#184282] px-3 py-1.5 p3r-cut-tr"
+          className="hidden sm:flex items-center space-x-2.5 bg-[#060911] border border-[#1C54C7] px-3 py-1.5 p3r-cut-tr shadow-[3px_3px_0px_#020818]"
           title={isConnected ? 'Enlace LCU activo' : 'Esperando cliente de LoL'}
         >
-          <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none">
-            <circle cx="12" cy="12" r="9" fill="#0B1E42" stroke="#1CE8FF" strokeWidth="1.5" />
-            <path
-              d={isConnected ? 'M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18z' : 'M13.5 3.2A9 9 0 1 0 20.8 14 7 7 0 0 1 13.5 3.2z'}
-              fill={isInDraft ? '#FFE277' : isConnected ? '#1CE8FF' : '#4E6B90'}
+          <svg className="w-5 h-5" viewBox="0 0 28 28" fill="none">
+            {/* Halo concéntrico estático sin blur */}
+            <circle
+              cx="14"
+              cy="14"
+              r="12"
+              stroke={isInDraft ? '#FFE277' : '#1CE8FF'}
+              strokeOpacity="0.28"
+              strokeWidth="1.2"
+              strokeDasharray="3 2"
             />
+            <circle cx="14" cy="14" r="9" fill="#031233" stroke="#1CE8FF" strokeWidth="1.5" />
+            {isConnected ? (
+              <circle
+                cx="14"
+                cy="14"
+                r="6.5"
+                fill={isInDraft ? '#FFE277' : '#1CE8FF'}
+              />
+            ) : (
+              <path
+                d="M15.4 6.2A7.8 7.8 0 1 0 21.8 16.5 6.4 6.4 0 0 1 15.4 6.2z"
+                fill="#FFE277"
+              />
+            )}
           </svg>
-          <span className="text-[10px] font-mono font-bold text-[#89A8CC] uppercase tracking-wider">
-            {isConnected ? 'SEES ONLINE' : 'STANDBY'}
-          </span>
+          <div className="leading-none">
+            <span className="block text-[9px] font-mono text-[#7DA8D6] tracking-widest uppercase">
+              LUNAR SYNC
+            </span>
+            <span
+              className={`text-[10px] font-p3r-head font-black tracking-wider uppercase ${
+                isInDraft ? 'text-[#FFE277]' : isConnected ? 'text-[#1CE8FF]' : 'text-white'
+              }`}
+            >
+              {isConnected ? 'SEES ONLINE' : 'STANDBY'}
+            </span>
+          </div>
         </div>
       </div>
 
-      {/* Derecha: Parche en vivo y Toggle rápido Auto-Accept */}
+      {/* Derecha: Parche en vivo + Botón Auto-Accept 1-clic */}
       <div className="flex items-center space-x-2.5">
-        <div className="bg-[#061430] border border-[#1CE8FF]/50 px-3 py-1 transform -skew-x-10 text-[11px] font-mono font-black text-[#1CE8FF]">
-          <span className="transform skew-x-10 inline-block">
-            PARCHE {displayPatch} • OP.GG LIVE
+        <div className="bg-[#060911] border border-[#1CE8FF]/80 px-3 py-1.5 transform -skew-x-[10deg] text-[11px] font-mono font-black text-[#1CE8FF] shadow-[3px_3px_0px_#0B4CD6]">
+          <span className="transform skew-x-[10deg] inline-flex items-center space-x-1.5">
+            <span className="w-1.5 h-1.5 bg-[#FFE277] transform rotate-45 inline-block" />
+            <span>PARCHE {displayPatch} • OP.GG LIVE</span>
           </span>
         </div>
 
@@ -84,14 +118,18 @@ export const P3rMoonHud: React.FC<P3rMoonHudProps> = React.memo(({
           type="button"
           onClick={onToggleAutoAccept}
           title="Activar o desactivar Auto-Accept al instante"
-          className={`px-3 py-1 border text-[11px] font-black uppercase tracking-wider transform -skew-x-10 transition cursor-pointer font-p3r-head ${
+          className={`px-3.5 py-1.5 border text-[11px] font-black uppercase tracking-wider transform -skew-x-[10deg] transition-colors cursor-pointer font-p3r-head shadow-[3px_3px_0px_#020818] ${
             autoAcceptEnabled
-              ? 'bg-[#00E676]/15 border-[#00E676] text-[#00E676] hover:bg-[#00E676]/25'
-              : 'bg-[#061430] border-[#184282] text-[#89A8CC] hover:text-white hover:border-[#1CE8FF]'
+              ? 'bg-white border-white text-[#072B7A] hover:bg-[#E3FBFF] border-l-4 border-l-[#00E676]'
+              : 'bg-[#060911] border-[#1C54C7] text-[#C6F8FF] hover:text-white hover:border-[#FF1E56] border-l-4 border-l-[#FF1E56]'
           }`}
         >
-          <span className="transform skew-x-10 inline-flex items-center space-x-1.5">
-            <span className={`w-1.5 h-1.5 rounded-full ${autoAcceptEnabled ? 'bg-[#00E676]' : 'bg-[#4E6B90]'}`} />
+          <span className="transform skew-x-[10deg] inline-flex items-center space-x-1.5">
+            <span
+              className={`w-2 h-2 transform rotate-45 ${
+                autoAcceptEnabled ? 'bg-[#00C853]' : 'bg-[#FF1E56]'
+              }`}
+            />
             <span>AUTO-ACCEPT: {autoAcceptEnabled ? 'ON' : 'OFF'}</span>
           </span>
         </button>

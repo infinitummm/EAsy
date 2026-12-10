@@ -17,7 +17,7 @@ interface ProfileViewProps {
 export const ProfileView: React.FC<ProfileViewProps> = ({
   settings,
   onSaveSettings,
-  patchVersion = '16.23.1'
+  patchVersion = '16.24.1'
 }) => {
   const [account, setAccount] = useState<AccountEntity | null>(null);
   const [matches, setMatches] = useState<ParsedMatchSummary[]>([]);
@@ -253,7 +253,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const activeDdragonPatch = toDdragonVersion(patchVersion);
 
   return (
-    <div className="space-y-6 select-none">
+    <div className="space-y-6 select-none animate-p3r-wipe">
       <P3rViewHeader
         kicker="REGISTRO TÁCTICO"
         title="PERFIL DE INVOCADOR"
@@ -265,12 +265,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       />
 
       {/* Tarjeta Principal de Perfil // Estilo P3R Status */}
-      <div className="bg-[#061430] border-2 border-[#184282] p-6 p3r-bevel p3r-shadow-hard relative">
-        <div className="flex items-center space-x-2 mb-4">
-          <span className="px-2.5 py-0.5 bg-[#0066FF] text-white text-[10px] font-black tracking-widest uppercase transform -skew-x-8 font-p3r-head p3r-shadow-blue border-l-2 border-white">
-            <span className="transform skew-x-8 inline-block">PERFIL</span>
+      <div className="p3r-card p-6 p3r-bevel p3r-shadow-hard relative">
+        <div className="flex items-center space-x-2.5 mb-5">
+          <span className="px-2.5 py-0.5 bg-white text-[#072B7A] text-[10px] font-black tracking-widest uppercase transform -skew-x-[10deg] font-p3r-head shadow-[3px_3px_0px_#FF1E56] border-l-4 border-[#FF1E56]">
+            <span className="transform skew-x-[10deg] inline-block">PERFIL</span>
           </span>
-          <P3rBadge label="ESTADO EN VIVO" variant="cyan" />
+          <P3rBadge label="ESTADO EN VIVO" variant="black" />
         </div>
 
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
@@ -284,20 +284,20 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 onError={(e) => {
                   (e.target as HTMLElement).style.display = 'none';
                 }}
-                className="w-18 h-18 border-2 border-[#0066FF] bg-[#030814] object-cover p3r-shadow-blue p3r-cut-tr"
+                className="w-[72px] h-[72px] border-2 border-[#1CE8FF] bg-[#031233] object-cover p3r-shadow-blue p3r-cut-tr"
               />
-              <span className="absolute -bottom-2 -right-1 bg-[#0066FF] text-white text-[10px] font-black px-2 py-0.5 transform -skew-x-8 font-mono border-l border-white">
-                <span className="transform skew-x-8 inline-block">LVL {account?.summonerLevel || 1}</span>
+              <span className="absolute -bottom-2 -right-1 bg-white text-[#072B7A] text-[10px] font-black px-2 py-0.5 transform -skew-x-[10deg] font-mono border-l-2 border-[#FF1E56] shadow-[2px_2px_0px_#020818]">
+                <span className="transform skew-x-[10deg] inline-block">LVL {account?.summonerLevel || 1}</span>
               </span>
             </div>
 
             <div>
               <h2 className="text-2xl font-black text-white flex items-center space-x-2 font-p3r uppercase tracking-wider">
                 <span>{account?.gameName || gameName}</span>
-                <span className="text-[#00E5FF] font-mono text-lg font-bold">#{account?.tagLine || tagLine}</span>
+                <span className="text-[#1CE8FF] font-mono text-lg font-bold">#{account?.tagLine || tagLine}</span>
               </h2>
 
-              <div className="flex flex-wrap items-center gap-3 mt-2">
+              <div className="flex flex-wrap items-center gap-3 mt-2.5">
                 <P3rButton
                   variant="cyan"
                   size="sm"
@@ -308,10 +308,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 </P3rButton>
 
                 <div className="flex items-center space-x-2 font-mono text-xs">
-                  <span className="bg-[#030814] border border-[#16335F] text-[#00E5FF] px-2 py-0.5 uppercase font-bold">
+                  <span className="bg-[#060911] border border-[#1C54C7] text-[#1CE8FF] px-2 py-0.5 uppercase font-bold">
                     {account?.platform || platform}
                   </span>
-                  <span className="text-[#7E9BB8]">
+                  <span className="text-[#92B8E6]">
                     {account?.regional || regional}
                   </span>
                 </div>
@@ -320,16 +320,16 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           </div>
 
           {/* Rango Clasificatorio P3R */}
-          <div className="bg-[#030814] p-4 border border-[#16335F] flex items-center space-x-4 p3r-cut-tr p3r-shadow-hard">
-            <div className="w-12 h-12 bg-[#0066FF] text-white flex items-center justify-center font-black text-base transform -skew-x-8 p3r-shadow-blue border-l-2 border-white">
-              <span className="transform skew-x-8 font-p3r">RANK</span>
+          <div className="bg-[#031233] p-4 border border-[#1C54C7] flex items-center space-x-4 p3r-cut-tr p3r-shadow-hard">
+            <div className="w-12 h-12 bg-white text-[#072B7A] flex items-center justify-center font-black text-base transform -skew-x-[10deg] shadow-[3px_3px_0px_#FF1E56] border-l-4 border-[#FF1E56]">
+              <span className="transform skew-x-[10deg] font-p3r">RANK</span>
             </div>
             <div>
-              <span className="text-[10px] text-[#7E9BB8] uppercase font-black tracking-wider block font-p3r-head">
+              <span className="text-[10px] text-[#92B8E6] uppercase font-black tracking-wider block font-p3r-head">
                 Clasificatoria Solo / Dúo
               </span>
               <div className="text-base font-black text-white flex items-center space-x-1.5 font-p3r uppercase tracking-wider">
-                <span className="text-[#00E5FF]">{account?.tier || 'UNRANKED'}</span>
+                <span className="text-[#1CE8FF]">{account?.tier || 'UNRANKED'}</span>
                 <span>{account?.rank || ''}</span>
                 {account?.tier && account.tier !== 'UNRANKED' && (
                   <span className="text-xs text-[#FFE277] font-normal font-mono">
@@ -342,33 +342,33 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         </div>
 
         {/* Estadísticas Clave */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-6 pt-5 border-t-2 border-[#16335F] font-mono">
-          <div className="bg-[#030814] p-3.5 border border-[#16335F] p3r-cut-tr">
-            <span className="text-[10px] text-[#7E9BB8] uppercase font-black block font-p3r-head">Partidas Registradas</span>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-6 pt-5 border-t-2 border-[#1C54C7]/70 font-mono">
+          <div className="bg-[#031233] p-3.5 border border-[#1C54C7] p3r-cut-tr">
+            <span className="text-[10px] text-[#92B8E6] uppercase font-black block font-p3r-head">Partidas Registradas</span>
             <span className="text-xl font-black text-white mt-0.5 block">{totalMatches}</span>
           </div>
 
-          <div className="bg-[#030814] p-3.5 border border-[#16335F] p3r-cut-tr">
-            <span className="text-[10px] text-[#7E9BB8] uppercase font-black block font-p3r-head">Porcentaje de Victoria</span>
-            <span className={`text-xl font-black mt-0.5 block ${winrate >= 50 ? 'text-[#00E676]' : 'text-[#FF1744]'}`}>
+          <div className="bg-[#031233] p-3.5 border border-[#1C54C7] p3r-cut-tr">
+            <span className="text-[10px] text-[#92B8E6] uppercase font-black block font-p3r-head">Porcentaje de Victoria</span>
+            <span className={`text-xl font-black mt-0.5 block ${winrate >= 50 ? 'text-[#00F0A8]' : 'text-[#FF1E56]'}`}>
               {winrate}%
             </span>
           </div>
 
-          <div className="bg-[#030814] p-3.5 border border-[#16335F] p3r-cut-tr">
-            <span className="text-[10px] text-[#7E9BB8] uppercase font-black block font-p3r-head">KDA Promedio</span>
+          <div className="bg-[#031233] p-3.5 border border-[#1C54C7] p3r-cut-tr">
+            <span className="text-[10px] text-[#92B8E6] uppercase font-black block font-p3r-head">KDA Promedio</span>
             <span className="text-xl font-black text-[#FFE277] mt-0.5 block">{avgKda}</span>
           </div>
 
-          <div className="bg-[#030814] p-3.5 border border-[#16335F] p3r-cut-tr">
-            <span className="text-[10px] text-[#7E9BB8] uppercase font-black block font-p3r-head">Súbditos / Min</span>
-            <span className="text-xl font-black text-[#00E5FF] mt-0.5 block">{avgCsMin}</span>
+          <div className="bg-[#031233] p-3.5 border border-[#1C54C7] p3r-cut-tr">
+            <span className="text-[10px] text-[#92B8E6] uppercase font-black block font-p3r-head">Súbditos / Min</span>
+            <span className="text-xl font-black text-[#1CE8FF] mt-0.5 block">{avgCsMin}</span>
           </div>
         </div>
       </div>
 
       {/* Sincronización Avanzada con Riot API (Opcional) */}
-      <div className="bg-[#050E20] border-2 border-[#16335F] p-5 p3r-bevel p3r-shadow-hard">
+      <div className="p3r-card p-5 p3r-bevel p3r-shadow-hard">
         <button
           type="button"
           onClick={() => setShowAdvancedRiotApi(!showAdvancedRiotApi)}
@@ -376,31 +376,31 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         >
           <div>
             <h3 className="text-sm font-black text-white uppercase tracking-wider flex items-center space-x-2 font-p3r">
-              <span className="w-2.5 h-2.5 bg-[#0066FF] transform rotate-45"></span>
+              <span className="w-2.5 h-2.5 bg-[#FF1E56] transform rotate-45"></span>
               <span>Avanzado: Búsqueda Remota con Riot Games API (Opcional)</span>
             </h3>
-            <p className="text-xs text-[#7E9BB8] mt-0.5">
+            <p className="text-xs text-[#92B8E6] mt-0.5">
               Solo requerido para buscar cuentas remotas sin tener el cliente de LoL abierto.
             </p>
           </div>
-          <span className="text-xs text-[#00E5FF] font-black px-3 py-1 bg-[#030814] border border-[#16335F] transform -skew-x-8 uppercase font-p3r-head">
-            <span className="transform skew-x-8 inline-block">{showAdvancedRiotApi ? 'Ocultar ▲' : 'Configurar ▼'}</span>
+          <span className="text-xs text-[#1CE8FF] font-black px-3 py-1 bg-[#060911] border border-[#1C54C7] transform -skew-x-[10deg] uppercase font-p3r-head">
+            <span className="transform skew-x-[10deg] inline-block">{showAdvancedRiotApi ? 'Ocultar ▲' : 'Configurar ▼'}</span>
           </span>
         </button>
 
         {showAdvancedRiotApi && (
-          <div className="mt-4 pt-4 border-t-2 border-[#16335F]">
+          <div className="mt-4 pt-4 border-t-2 border-[#1C54C7]/70">
             <h3 className="text-xs font-black text-white uppercase tracking-wider mb-2 flex items-center space-x-2 font-p3r-head">
-              <span className="w-2 h-2 bg-[#00E5FF]"></span>
+              <span className="w-2 h-2 bg-[#1CE8FF]"></span>
               <span>Sincronizar Datos con Riot Games</span>
             </h3>
-            <p className="text-xs text-[#7E9BB8] mb-4">
+            <p className="text-xs text-[#92B8E6] mb-4">
               Descarga automáticamente tus estadísticas clasificatorias, maestría de campeones e historial reciente usando tu API Key oficial.
             </p>
 
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 mb-4 font-mono">
               <div>
-                <label className="text-[10px] text-[#7E9BB8] font-black uppercase block mb-1 font-p3r-head">Riot ID o Nombre (ej: Infi#1505)</label>
+                <label className="text-[10px] text-[#92B8E6] font-black uppercase block mb-1 font-p3r-head">Riot ID o Nombre (ej: Infi#1505)</label>
                 <input
                   type="text"
                   value={gameName}
@@ -417,23 +417,23 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       setGameName(val);
                     }
                   }}
-                  className="w-full bg-[#030814] border border-[#16335F] focus:border-[#00E5FF] px-3 py-2 text-xs text-white focus:outline-none"
+                  className="w-full bg-[#031233] border border-[#1C54C7] focus:border-[#1CE8FF] px-3 py-2 text-xs text-white focus:outline-none"
                 />
               </div>
 
               <div>
-                <label className="text-[10px] text-[#7E9BB8] font-black uppercase block mb-1 font-p3r-head">Tag Line (sin #)</label>
+                <label className="text-[10px] text-[#92B8E6] font-black uppercase block mb-1 font-p3r-head">Tag Line (sin #)</label>
                 <input
                   type="text"
                   value={tagLine}
                   placeholder="1505"
                   onChange={(e) => setTagLine(e.target.value.replace(/#/g, '').trim())}
-                  className="w-full bg-[#030814] border border-[#16335F] focus:border-[#00E5FF] px-3 py-2 text-xs text-white focus:outline-none"
+                  className="w-full bg-[#031233] border border-[#1C54C7] focus:border-[#1CE8FF] px-3 py-2 text-xs text-white focus:outline-none"
                 />
               </div>
 
               <div>
-                <label className="text-[10px] text-[#7E9BB8] font-black uppercase block mb-1 font-p3r-head">Plataforma</label>
+                <label className="text-[10px] text-[#92B8E6] font-black uppercase block mb-1 font-p3r-head">Plataforma</label>
                 <select
                   value={platform}
                   onChange={(e) => {
@@ -441,7 +441,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     setPlatform(p);
                     setRegional(PLATFORM_ROUTING_MAP[p] || 'americas');
                   }}
-                  className="w-full bg-[#030814] border border-[#16335F] focus:border-[#00E5FF] px-3 py-2 text-xs text-white focus:outline-none"
+                  className="w-full bg-[#031233] border border-[#1C54C7] focus:border-[#1CE8FF] px-3 py-2 text-xs text-white focus:outline-none"
                 >
                   <option value="la1">LAN (la1) → Americas</option>
                   <option value="la2">LAS (la2) → Americas</option>
@@ -454,12 +454,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               </div>
 
               <div>
-                <label className="text-[10px] text-[#7E9BB8] font-black uppercase block mb-1 font-p3r-head">Enrutamiento Regional</label>
+                <label className="text-[10px] text-[#92B8E6] font-black uppercase block mb-1 font-p3r-head">Enrutamiento Regional</label>
                 <input
                   type="text"
                   readOnly
                   value={PLATFORM_ROUTING_MAP[platform] || regional}
-                  className="w-full bg-[#030814]/60 border border-[#16335F]/60 px-3 py-2 text-xs text-[#00E5FF] cursor-not-allowed"
+                  className="w-full bg-[#031233]/70 border border-[#1C54C7]/60 px-3 py-2 text-xs text-[#1CE8FF] cursor-not-allowed"
                 />
               </div>
             </div>
@@ -477,8 +477,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               <div
                 className={`mt-3 p-3 text-xs font-bold border-2 p3r-cut-tr ${
                   syncMessage.type === 'success'
-                    ? 'bg-[#031A12] border-[#00E676] text-[#00E676]'
-                    : 'bg-[#2A050A] border-[#FF1744] text-[#FF1744]'
+                    ? 'bg-[#031F18] border-[#00F0A8] text-[#00F0A8]'
+                    : 'bg-[#260612] border-[#FF1E56] text-[#FF4D79]'
                 }`}
               >
                 {syncMessage.text}
@@ -489,9 +489,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       </div>
 
       {/* Partidas Recientes // Estilo P3R */}
-      <div className="bg-[#050E20] border-2 border-[#16335F] p-6 p3r-bevel p3r-shadow-hard">
+      <div className="p3r-card p-6 p3r-bevel p3r-shadow-hard">
         <h3 className="text-sm font-black text-white uppercase tracking-wider mb-4 flex items-center space-x-2 font-p3r">
-          <span className="w-2.5 h-2.5 bg-[#00E5FF] transform rotate-45"></span>
+          <span className="w-2.5 h-2.5 bg-[#1CE8FF] transform rotate-45"></span>
           <span>HISTORIAL DE PARTIDAS RECIENTES // BATTLE LOG</span>
         </h3>
 
@@ -500,16 +500,16 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             {safeMatches.map((m) => (
               <div
                 key={m.matchId}
-                className={`p-3.5 border-2 flex flex-wrap items-center justify-between gap-3 p3r-cut-tr transition-all ${
+                className={`p-3.5 border-2 flex flex-wrap items-center justify-between gap-3 p3r-cut-tr transition-colors ${
                   m.win
-                    ? 'bg-[#031512] border-[#00E676]/60 hover:border-[#00E676]'
-                    : 'bg-[#1A050A] border-[#FF1744]/60 hover:border-[#FF1744]'
+                    ? 'bg-[#031F18]/90 border-[#00F0A8]/60 hover:border-[#00F0A8]'
+                    : 'bg-[#260612]/90 border-[#FF1E56]/60 hover:border-[#FF1E56]'
                 }`}
               >
                 <div className="flex items-center space-x-3.5">
                   <span
                     className={`w-1.5 h-12 shrink-0 ${
-                      m.win ? 'bg-[#00F0A8]' : 'bg-[#FF2352]'
+                      m.win ? 'bg-[#00F0A8]' : 'bg-[#FF1E56]'
                     }`}
                   ></span>
                   <img
@@ -518,19 +518,19 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     onError={(e) => {
                       (e.target as HTMLImageElement).style.display = 'none';
                     }}
-                    className="w-11 h-11 object-cover border-2 border-[#184282] bg-[#020A1B] shrink-0"
+                    className="w-11 h-11 object-cover border-2 border-[#1C54C7] bg-[#031233] shrink-0"
                   />
                   <div>
                     <div className="flex items-center space-x-2">
                       <span className="text-xs font-black text-white uppercase font-p3r-head tracking-wider">
                         {m.championName}
                       </span>
-                      <span className="text-[10px] bg-[#020A1B] border border-[#184282] text-[#1CE8FF] px-1.5 py-0.2 font-mono">
+                      <span className="text-[10px] bg-[#060911] border border-[#1C54C7] text-[#1CE8FF] px-1.5 py-0.5 font-mono">
                         {m.role}
                       </span>
                     </div>
-                    <span className="text-[11px] text-[#7DA8D6] font-mono">
-                      <strong className={m.win ? 'text-[#00F0A8]' : 'text-[#FF2352]'}>
+                    <span className="text-[11px] text-[#C6F8FF]/80 font-mono">
+                      <strong className={m.win ? 'text-[#00F0A8]' : 'text-[#FF1E56]'}>
                         {m.win ? 'VICTORIA' : 'DERROTA'}
                       </strong> • {Math.floor(m.gameDuration / 60)} min
                     </span>
@@ -547,7 +547,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                               onError={(e) => {
                                 (e.target as HTMLImageElement).style.display = 'none';
                               }}
-                              className="w-6 h-6 border border-[#184282] bg-[#020A1B] object-cover"
+                              className="w-6 h-6 border border-[#1C54C7] bg-[#031233] object-cover"
                             />
                           ))}
                       </div>
@@ -557,21 +557,21 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
                 <div className="flex items-center space-x-6 text-xs font-mono">
                   <div>
-                    <span className="text-[#7E9BB8] block text-[10px] uppercase font-bold">KDA</span>
+                    <span className="text-[#92B8E6] block text-[10px] uppercase font-bold">KDA</span>
                     <span className="text-white font-bold">
                       {m.kills}/{m.deaths}/{m.assists} ({m.kda})
                     </span>
                   </div>
 
                   <div>
-                    <span className="text-[#7E9BB8] block text-[10px] uppercase font-bold">CS</span>
-                    <span className="text-[#00E5FF] font-bold">
+                    <span className="text-[#92B8E6] block text-[10px] uppercase font-bold">CS</span>
+                    <span className="text-[#1CE8FF] font-bold">
                       {m.cs} ({m.csPerMinute}/m)
                     </span>
                   </div>
 
                   <div>
-                    <span className="text-[#7E9BB8] block text-[10px] uppercase font-bold">Oro</span>
+                    <span className="text-[#92B8E6] block text-[10px] uppercase font-bold">Oro</span>
                     <span className="text-[#FFE277] font-bold">
                       {m.goldEarned.toLocaleString()}
                     </span>
@@ -581,7 +581,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             ))}
           </div>
         ) : (
-          <p className="text-xs text-[#7E9BB8] text-center py-8 font-mono bg-[#030814] border border-[#16335F] p3r-cut-tr">
+          <p className="text-xs text-[#92B8E6] text-center py-8 font-mono bg-[#031233] border border-[#1C54C7] p3r-cut-tr">
             No hay partidas registradas aún. Pulsa sincronizar para cargar tu historial.
           </p>
         )}

@@ -1,7 +1,7 @@
 import React from 'react';
 
 interface P3rButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: 'primary' | 'secondary' | 'cyan' | 'danger' | 'gold';
+  variant?: 'primary' | 'secondary' | 'cyan' | 'danger' | 'gold' | 'white' | 'crimson';
   size?: 'sm' | 'md' | 'lg';
   icon?: React.ReactNode;
   children: React.ReactNode;
@@ -24,24 +24,28 @@ export const P3rButton: React.FC<P3rButtonProps> = ({
 
   const variantStyles = {
     primary:
-      'bg-[#0B5CFF] hover:bg-[#196DFF] active:bg-[#0844C4] text-white p3r-shadow-blue border-l-2 border-white',
+      'bg-[#0B4CD6] hover:bg-[#1963F5] active:bg-[#0736A3] text-white p3r-shadow-hard border-l-4 border-[#1CE8FF]',
     cyan:
-      'bg-gradient-to-r from-[#FFFFFF] via-[#C6F8FF] to-[#1CE8FF] hover:from-[#FFFFFF] hover:to-[#5DF4FF] text-[#020A1B] font-black p3r-shadow-blue border-l-4 border-[#0B5CFF]',
+      'bg-white hover:bg-[#E3FBFF] active:bg-[#C6F8FF] text-[#072B7A] font-black shadow-[4px_4px_0px_#1CE8FF] border-l-4 border-[#FF1E56]',
+    white:
+      'bg-white hover:bg-[#F0F7FF] active:bg-[#DCEBFF] text-[#031233] font-black shadow-[4px_4px_0px_#0B4CD6] border-l-4 border-[#FF1E56]',
     secondary:
-      'bg-[#061430] hover:bg-[#0D234D] active:bg-[#08193A] text-[#C6F8FF] hover:text-white border border-[#184282] hover:border-[#1CE8FF] p3r-shadow-hard',
+      'bg-[#041438] hover:bg-[#092766] active:bg-[#03102B] text-[#E6F4FF] hover:text-white border border-[#1C54C7] hover:border-[#1CE8FF] p3r-shadow-hard',
     danger:
-      'bg-[#FF2352] hover:bg-[#FF3E67] active:bg-[#CC113B] text-white p3r-shadow-crimson border-l-2 border-white',
+      'bg-[#FF1E56] hover:bg-[#FF3B6B] active:bg-[#D40F40] text-white shadow-[4px_4px_0px_#020818] border-l-4 border-white',
+    crimson:
+      'bg-[#FF1E56] hover:bg-[#FF3B6B] active:bg-[#D40F40] text-white shadow-[4px_4px_0px_#FFFFFF] border-l-4 border-[#060911]',
     gold:
-      'bg-[#FFE277] hover:bg-[#FFEA9C] active:bg-[#E6C54D] text-[#020A1B] font-black p3r-shadow-hard border-l-2 border-white',
+      'bg-[#FFE277] hover:bg-[#FFEC9E] active:bg-[#E6C54D] text-[#031233] font-black p3r-shadow-hard border-l-4 border-white',
   }[variant];
 
   return (
     <button
       disabled={disabled}
-      className={`relative inline-flex items-center justify-center tracking-wider uppercase transition-all duration-150 transform -skew-x-10 hover:-translate-y-0.5 active:translate-y-0 disabled:opacity-40 disabled:cursor-not-allowed disabled:transform-none cursor-pointer font-p3r-head ${sizeStyles} ${variantStyles} ${className}`}
+      className={`relative inline-flex items-center justify-center tracking-wider uppercase transition-transform duration-150 transform -skew-x-[10deg] hover:-translate-y-0.5 active:translate-y-0 disabled:opacity-40 disabled:cursor-not-allowed disabled:transform-none cursor-pointer font-p3r-head ${sizeStyles} ${variantStyles} ${className}`}
       {...props}
     >
-      <span className="transform skew-x-10 inline-flex items-center space-x-2">
+      <span className="transform skew-x-[10deg] inline-flex items-center space-x-2">
         {icon && <span className="shrink-0">{icon}</span>}
         <span>{children}</span>
       </span>

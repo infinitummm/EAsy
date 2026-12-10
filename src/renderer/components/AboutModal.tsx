@@ -17,72 +17,73 @@ export const AboutModal: React.FC<AboutModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#020A1B]/85 p-4">
-      <div className="w-full max-w-md bg-[#061430] border-2 border-[#1CE8FF] p3r-bevel p3r-shadow-cyan p-6 relative overflow-hidden">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#020A1F]/90 p-4">
+      <div className="w-full max-w-md bg-[#04153B] border-2 border-[#1CE8FF] p3r-bevel p3r-shadow-cyan p-6 relative overflow-hidden">
+        <div className="absolute left-0 top-0 bottom-0 w-1.5 bg-[#FF1E56]" aria-hidden="true" />
         <div
-          className="absolute right-3 -bottom-4 text-6xl font-black font-p3r uppercase text-[#0B5CFF]/15 pointer-events-none select-none"
+          className="absolute right-3 -bottom-4 text-6xl font-black font-p3r uppercase text-white/[0.06] pointer-events-none select-none"
           aria-hidden="true"
         >
           SEES
         </div>
 
-        <div className="flex items-start justify-between mb-4 relative z-10">
+        <div className="flex items-start justify-between mb-5 relative z-10 pl-1">
           <div className="flex items-center space-x-3">
-            <div className="w-10 h-10 bg-[#1CE8FF] text-[#020A1B] p3r-bevel-sm flex items-center justify-center font-p3r font-black text-xl">
+            <div className="w-10 h-10 bg-white text-[#072B7A] p3r-bevel-sm flex items-center justify-center font-p3r font-black text-xl shadow-[3px_3px_0px_#FF1E56]">
               EA
             </div>
             <div>
               <div className="flex items-center space-x-2">
                 <h2 className="font-p3r font-black text-2xl text-white tracking-wider">EAsy</h2>
-                <P3rBadge label={appVersion} variant="cyan" />
+                <P3rBadge label={appVersion} variant="white" />
               </div>
-              <p className="text-[11px] font-mono text-[#7DA8D6]">
-                Asistente Táctico LoL • Parche 26.23 (P3R Edition)
+              <p className="text-[11px] font-mono text-[#C6F8FF]/85 mt-0.5">
+                Asistente Táctico LoL • Parche 26.24 (P3R Edition)
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="text-[#7DA8D6] hover:text-white p-1 cursor-pointer"
+            className="text-[#C6F8FF] hover:text-[#FF1E56] p-1 cursor-pointer transition-colors"
             aria-label="Cerrar Acerca de"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <div className="space-y-3 text-xs text-[#C6F8FF] relative z-10">
-          <div className="bg-[#020A1B] border border-[#184282] p-3 p3r-cut-tr flex items-start space-x-2.5">
+        <div className="space-y-3 text-xs text-[#C6F8FF] relative z-10 pl-1">
+          <div className="bg-[#031233] border border-[#1C54C7] p-3.5 p3r-cut-tr flex items-start space-x-3">
             <Zap className="w-4 h-4 text-[#1CE8FF] shrink-0 mt-0.5" />
             <div>
               <strong className="text-white block uppercase font-p3r-head">
                 Sincronización LCU y OP.GG Live
               </strong>
-              <span className="text-[#7DA8D6]">
-                Auto-Accept con variación humana, Auto-Pick/Ban por rol y páginas de runas/builds oficiales del parche 26.23 en 1 clic.
+              <span className="text-[#92B8E6]">
+                Auto-Accept con variación humana, Auto-Pick/Ban por rol y páginas de runas/builds oficiales del parche 26.24 en 1 clic.
               </span>
             </div>
           </div>
 
-          <div className="bg-[#020A1B] border border-[#184282] p-3 p3r-cut-tr flex items-start space-x-2.5">
+          <div className="bg-[#031233] border border-[#1C54C7] p-3.5 p3r-cut-tr flex items-start space-x-3">
             <Cpu className="w-4 h-4 text-[#00F0A8] shrink-0 mt-0.5" />
             <div>
               <strong className="text-white block uppercase font-p3r-head">
                 Motor Tauri + Modo Ultra-Ligero
               </strong>
-              <span className="text-[#7DA8D6]">
+              <span className="text-[#92B8E6]">
                 Sin procesos PowerShell cuando LoL está cerrado, caché SQLite WAL y captura OCR activada únicamente dentro de Arena / ARAM Caos.
               </span>
             </div>
           </div>
 
-          <div className="bg-[#020A1B] border border-[#184282] p-3 p3r-cut-tr flex items-start space-x-2.5">
-            <ShieldCheck className="w-4 h-4 text-[#FFD836] shrink-0 mt-0.5" />
+          <div className="bg-[#031233] border border-[#1C54C7] p-3.5 p3r-cut-tr flex items-start space-x-3">
+            <ShieldCheck className="w-4 h-4 text-[#FFE277] shrink-0 mt-0.5" />
             <div>
               <strong className="text-white block uppercase font-p3r-head">
                 100% Seguro &amp; Transparente
               </strong>
-              <span className="text-[#7DA8D6]">
+              <span className="text-[#92B8E6]">
                 Usa exclusivamente la API oficial local del cliente (LCU) y GameCfg sin inyecciones externas.
               </span>
             </div>

@@ -51,7 +51,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   lastIpcEvent = '',
   lastConnectionError = null,
   onRefreshLcu,
-  patchVersion: propPatchVersion = '16.23.1',
+  patchVersion: propPatchVersion = '16.24.1',
 }) => {
   const [riotKey, setRiotKey] = useState<string>(settings?.apiKeys?.riotApiKeyEncrypted || '');
   const [geminiKey, setGeminiKey] = useState<string>(settings?.apiKeys?.geminiApiKeyEncrypted || '');
@@ -70,7 +70,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [testingLcu, setTestingLcu] = useState<boolean>(false);
   const [lcuReport, setLcuReport] = useState<LcuDetectionReport | null>(null);
   const [savedSuccess, setSavedSuccess] = useState<boolean>(false);
-  const [patchVersion, setPatchVersion] = useState<string>(propPatchVersion || '16.23.1');
+  const [patchVersion, setPatchVersion] = useState<string>(propPatchVersion || '16.24.1');
   const [lowResourceMode, setLowResourceMode] = useState<boolean>(Boolean(settings?.lowResourceMode));
   const [overlayEnabled, setOverlayEnabled] = useState<boolean>(settings?.overlayEnabled ?? true);
   const [championsCount, setChampionsCount] = useState<number>(() => obtenerTodosLosCampeones().length);
@@ -263,20 +263,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   }, [onSaveSettings]);
 
   return (
-    <div className="max-w-5xl mx-auto space-y-6 select-none pb-8">
+    <div className="max-w-5xl mx-auto space-y-6 select-none pb-8 animate-p3r-wipe">
       <P3rViewHeader
         kicker="SISTEMA SEES"
         title="AJUSTES Y RENDIMIENTO"
         subtitle="Preferencias de auto-pick/ban, filtro OP.GG, modo ultra-ligero y diagnóstico del cliente LCU."
         ghostWord="CONFIG"
         badgeLabel={lowResourceMode ? 'MODO ECO ACTIVO' : 'ESTÁNDAR P3R'}
-        badgeVariant={lowResourceMode ? 'green' : 'cyan'}
+        badgeVariant={lowResourceMode ? 'green' : 'black'}
         actions={
           <P3rButton
             variant="cyan"
             size="lg"
             onClick={handleSaveAll}
-            icon={savedSuccess ? <Check className="w-4 h-4 text-[#020A1B]" /> : <Save className="w-4 h-4 text-[#020A1B]" />}
+            icon={savedSuccess ? <Check className="w-4 h-4 text-[#072B7A]" /> : <Save className="w-4 h-4 text-[#072B7A]" />}
           >
             {savedSuccess ? 'Guardado' : 'Guardar todo'}
           </P3rButton>
@@ -284,33 +284,33 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       />
 
       {/* Clave de Riot (Opcional) */}
-      <div className="bg-[#050E20] p-6 border-2 border-[#16335F] p3r-bevel p3r-shadow-hard space-y-3">
+      <div className="p3r-card p-6 p3r-bevel p3r-shadow-hard space-y-3">
         <div className="flex justify-between items-center cursor-pointer" onClick={() => setShowAdvancedRiotKey(!showAdvancedRiotKey)}>
           <div>
             <h3 className="text-sm font-black text-white flex items-center space-x-2 uppercase font-p3r tracking-wider">
-              <span className="w-2.5 h-2.5 bg-[#0066FF] transform rotate-45"></span>
+              <span className="w-2.5 h-2.5 bg-[#FF1E56] transform rotate-45"></span>
               <span>Clave de Riot (Opcional)</span>
             </h3>
-            <p className="text-xs text-[#7E9BB8] mt-0.5">
+            <p className="text-xs text-[#92B8E6] mt-0.5">
               Necesaria solo si deseas buscar invocadores remotos. Tu cuenta local ya funciona sin clave.
             </p>
           </div>
           <button
             type="button"
-            className="text-xs font-black px-3 py-1 bg-[#030814] text-[#00E5FF] border border-[#16335F] transform -skew-x-8 uppercase font-p3r-head cursor-pointer"
+            className="text-xs font-black px-3 py-1 bg-[#060911] text-[#1CE8FF] border border-[#1C54C7] transform -skew-x-[10deg] uppercase font-p3r-head cursor-pointer"
           >
-            <span className="transform skew-x-8 inline-block">{showAdvancedRiotKey ? 'Ocultar ▲' : 'Configurar ▼'}</span>
+            <span className="transform skew-x-[10deg] inline-block">{showAdvancedRiotKey ? 'Ocultar ▲' : 'Configurar ▼'}</span>
           </button>
         </div>
 
         {showAdvancedRiotKey && (
-          <div className="pt-3 border-t-2 border-[#16335F] space-y-3">
+          <div className="pt-3 border-t-2 border-[#1C54C7]/70 space-y-3">
             <div className="flex justify-end">
               <a
                 href="https://developer.riotgames.com"
                 target="_blank"
                 rel="noreferrer"
-                className="text-xs text-[#00E5FF] hover:underline flex items-center space-x-1 font-mono"
+                className="text-xs text-[#1CE8FF] hover:underline flex items-center space-x-1 font-mono"
               >
                 <span>Portal de Riot Games ↗</span>
               </a>
@@ -323,12 +323,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   value={riotKey}
                   onChange={(e) => setRiotKey(e.target.value)}
                   placeholder="RGAPI-xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-                  className="w-full bg-[#030814] border border-[#16335F] focus:border-[#00E5FF] px-4 py-2.5 text-sm text-white focus:outline-none font-mono"
+                  className="w-full bg-[#031233] border border-[#1C54C7] focus:border-[#1CE8FF] px-4 py-2.5 text-sm text-white focus:outline-none font-mono"
                 />
                 <button
                   type="button"
                   onClick={() => setShowRiotKey(!showRiotKey)}
-                  className="absolute right-3 top-3 text-[#7E9BB8] hover:text-white"
+                  className="absolute right-3 top-3 text-[#92B8E6] hover:text-white"
                 >
                   {showRiotKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
@@ -339,7 +339,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 size="md"
                 onClick={handleValidateRiotKey}
                 disabled={validating || !riotKey.trim()}
-                icon={validating ? <RefreshCw className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4 text-[#00E5FF]" />}
+                icon={validating ? <RefreshCw className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4 text-[#1CE8FF]" />}
               >
                 Validar
               </P3rButton>
@@ -351,16 +351,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <div
             className={`p-3 text-xs flex items-center space-x-2 border-2 p3r-cut-tr ${
               keyHealth.valid
-                ? 'bg-[#031A12] border-[#00E676] text-[#00E676]'
+                ? 'bg-[#031F18] border-[#00F0A8] text-[#00F0A8]'
                 : keyHealth.isExpired
-                ? 'bg-[#2A050A] border-[#FF1744] text-[#FF1744]'
-                : 'bg-[#2A1705] border-[#FFE277] text-[#FFE277]'
+                ? 'bg-[#260612] border-[#FF1E56] text-[#FF4D79]'
+                : 'bg-[#241A04] border-[#FFE277] text-[#FFE277]'
             }`}
           >
             {keyHealth.valid ? (
-              <Check className="w-4 h-4 shrink-0 text-[#00E676]" />
+              <Check className="w-4 h-4 shrink-0 text-[#00F0A8]" />
             ) : (
-              <AlertCircle className="w-4 h-4 shrink-0 text-[#FF1744]" />
+              <AlertCircle className="w-4 h-4 shrink-0 text-[#FF1E56]" />
             )}
             <span className="font-p3r-head">
               {keyHealth.valid
@@ -374,33 +374,33 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       </div>
 
       {/* Clave de Google Gemini (Opcional) */}
-      <div className="bg-[#050E20] p-6 border-2 border-[#16335F] p3r-bevel p3r-shadow-hard space-y-3">
+      <div className="p3r-card p-6 p3r-bevel p3r-shadow-hard space-y-3">
         <div className="flex justify-between items-center cursor-pointer" onClick={() => setShowGeminiSection(!showGeminiSection)}>
           <div>
             <h3 className="text-sm font-black text-white flex items-center space-x-2 uppercase font-p3r tracking-wider">
-              <span className="w-2.5 h-2.5 bg-[#00E5FF] transform rotate-45"></span>
+              <span className="w-2.5 h-2.5 bg-[#1CE8FF] transform rotate-45"></span>
               <span>Clave de Gemini (Opcional)</span>
             </h3>
-            <p className="text-xs text-[#7E9BB8] mt-0.5">
+            <p className="text-xs text-[#92B8E6] mt-0.5">
               Opcional. Activa explicaciones adaptadas a la composición.
             </p>
           </div>
           <button
             type="button"
-            className="text-xs font-black px-3 py-1 bg-[#030814] text-[#00E5FF] border border-[#16335F] transform -skew-x-8 uppercase font-p3r-head cursor-pointer"
+            className="text-xs font-black px-3 py-1 bg-[#060911] text-[#1CE8FF] border border-[#1C54C7] transform -skew-x-[10deg] uppercase font-p3r-head cursor-pointer"
           >
-            <span className="transform skew-x-8 inline-block">{showGeminiSection ? 'Ocultar ▲' : 'Configurar ▼'}</span>
+            <span className="transform skew-x-[10deg] inline-block">{showGeminiSection ? 'Ocultar ▲' : 'Configurar ▼'}</span>
           </button>
         </div>
 
         {showGeminiSection && (
-          <div className="pt-3 border-t-2 border-[#16335F] space-y-3">
+          <div className="pt-3 border-t-2 border-[#1C54C7]/70 space-y-3">
             <div className="flex justify-end">
               <a
                 href="https://aistudio.google.com/app/apikey"
                 target="_blank"
                 rel="noreferrer"
-                className="text-xs text-[#00E5FF] hover:underline font-mono"
+                className="text-xs text-[#1CE8FF] hover:underline font-mono"
               >
                 <span>Google AI Studio ↗</span>
               </a>
@@ -416,12 +416,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     if (aiHealth) setAiHealth(null);
                   }}
                   placeholder="AIzaSy..."
-                  className="w-full bg-[#030814] border border-[#16335F] focus:border-[#00E5FF] px-4 py-2.5 text-sm text-white focus:outline-none font-mono"
+                  className="w-full bg-[#031233] border border-[#1C54C7] focus:border-[#1CE8FF] px-4 py-2.5 text-sm text-white focus:outline-none font-mono"
                 />
                 <button
                   type="button"
                   onClick={() => setShowGeminiKey(!showGeminiKey)}
-                  className="absolute right-3 top-3 text-[#7E9BB8] hover:text-white"
+                  className="absolute right-3 top-3 text-[#92B8E6] hover:text-white"
                 >
                   {showGeminiKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
@@ -432,7 +432,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 size="md"
                 onClick={handleValidateAiKey}
                 disabled={validatingAi || !geminiKey.trim()}
-                icon={validatingAi ? <RefreshCw className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4 text-[#00E5FF]" />}
+                icon={validatingAi ? <RefreshCw className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4 text-[#1CE8FF]" />}
               >
                 Validar
               </P3rButton>
@@ -442,14 +442,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <div
                 className={`p-3 text-xs flex items-center space-x-2 border-2 p3r-cut-tr ${
                   aiHealth.valid
-                    ? 'bg-[#031A12] border-[#00E676] text-[#00E676]'
-                    : 'bg-[#2A050A] border-[#FF1744] text-[#FF1744]'
+                    ? 'bg-[#031F18] border-[#00F0A8] text-[#00F0A8]'
+                    : 'bg-[#260612] border-[#FF1E56] text-[#FF4D79]'
                 }`}
               >
                 {aiHealth.valid ? (
-                  <Check className="w-4 h-4 shrink-0 text-[#00E676]" />
+                  <Check className="w-4 h-4 shrink-0 text-[#00F0A8]" />
                 ) : (
-                  <AlertCircle className="w-4 h-4 shrink-0 text-[#FF1744]" />
+                  <AlertCircle className="w-4 h-4 shrink-0 text-[#FF1E56]" />
                 )}
                 <span className="font-p3r-head">
                   {aiHealth.valid
@@ -470,25 +470,25 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       />
 
       {/* Preferencias de Estadísticas OP.GG */}
-      <div className="bg-[#050E20] p-6 border-2 border-[#16335F] p3r-bevel p3r-shadow-hard space-y-4">
+      <div className="p3r-card p-6 p3r-bevel p3r-shadow-hard space-y-4">
         <div className="flex justify-between items-start">
           <div>
             <h3 className="text-base font-black text-white flex items-center space-x-2 uppercase font-p3r tracking-wider">
-              <span className="w-2.5 h-2.5 bg-[#00E5FF] transform rotate-45"></span>
+              <span className="w-2.5 h-2.5 bg-[#1CE8FF] transform rotate-45"></span>
               <span>Datos de OP.GG</span>
             </h3>
-            <p className="text-xs text-[#7E9BB8] mt-1">
+            <p className="text-xs text-[#92B8E6] mt-1">
               Filtro de nivel para builds, runas y enfrentamientos.
             </p>
           </div>
           {versionInfo && (
-            <P3rBadge label={versionInfo.displayPatch} variant="cyan" />
+            <P3rBadge label={versionInfo.displayPatch} variant="white" />
           )}
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
-            <label className="text-[10px] font-black text-[#7E9BB8] uppercase block mb-1 font-p3r-head">
+            <label className="text-[10px] font-black text-[#92B8E6] uppercase block mb-1 font-p3r-head">
               Rango de referencia:
             </label>
             <select
@@ -498,7 +498,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 setOpggTier(val);
                 onSaveSettings({ opggTier: val });
               }}
-              className="w-full bg-[#030814] border border-[#16335F] focus:border-[#00E5FF] px-3 py-2 text-xs text-white focus:outline-none font-mono"
+              className="w-full bg-[#031233] border border-[#1C54C7] focus:border-[#1CE8FF] px-3 py-2 text-xs text-white focus:outline-none font-mono"
             >
               <option value="emerald_plus">Esmeralda +</option>
               <option value="diamond_plus">Diamante +</option>
@@ -510,7 +510,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
 
           <div>
-            <label className="text-[10px] font-black text-[#7E9BB8] uppercase block mb-1 font-p3r-head">
+            <label className="text-[10px] font-black text-[#92B8E6] uppercase block mb-1 font-p3r-head">
               Mínimo de partidas:
             </label>
             <input
@@ -520,7 +520,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               step={10}
               value={minMatchupSampleThreshold}
               onChange={(e) => setMinMatchupSampleThreshold(Number(e.target.value))}
-              className="w-full bg-[#030814] border border-[#16335F] focus:border-[#00E5FF] px-3 py-2 text-xs text-white focus:outline-none font-mono"
+              className="w-full bg-[#031233] border border-[#1C54C7] focus:border-[#1CE8FF] px-3 py-2 text-xs text-white focus:outline-none font-mono"
             />
           </div>
         </div>
@@ -531,9 +531,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               type="checkbox"
               checked={allowAiChoiceTop3}
               onChange={(e) => setAllowAiChoiceTop3(e.target.checked)}
-              className="w-4 h-4 accent-[#00E5FF]"
+              className="w-4 h-4 accent-[#1CE8FF]"
             />
-            <span className="text-xs text-[#CBD5E1]">
+            <span className="text-xs text-[#E6F4FF]">
               Permitir a la IA elegir entre las 3 mejores opciones de OP.GG.
             </span>
           </label>
@@ -541,25 +541,25 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       </div>
 
       {/* Rendimiento y Modo Ultra-Ligero */}
-      <div className="bg-[#061430] p-6 border-2 border-[#184282] p3r-bevel p3r-shadow-hard space-y-4">
+      <div className="p3r-card p-6 p3r-bevel p3r-shadow-hard space-y-4">
         <div className="flex justify-between items-start">
           <div>
             <h3 className="text-base font-black text-white flex items-center space-x-2 uppercase font-p3r tracking-wider">
               <span className="w-2.5 h-2.5 bg-[#00F0A8] transform rotate-45"></span>
               <span>Rendimiento y Modo Ultra-Ligero</span>
             </h3>
-            <p className="text-xs text-[#7DA8D6] mt-1">
+            <p className="text-xs text-[#92B8E6] mt-1">
               Minimiza uso de CPU/RAM mientras juegas o cuando League of Legends está abierto en segundo plano.
             </p>
           </div>
           <P3rBadge
             label={lowResourceMode ? 'MODO ECO ON' : 'FLUIDO'}
-            variant={lowResourceMode ? 'green' : 'cyan'}
+            variant={lowResourceMode ? 'green' : 'black'}
           />
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <label className="bg-[#020A1B] p-4 border border-[#184282] hover:border-[#1CE8FF] p3r-cut-tr flex items-start space-x-3 cursor-pointer transition-colors">
+          <label className="bg-[#031233] p-4 border border-[#1C54C7] hover:border-[#1CE8FF] p3r-cut-tr flex items-start space-x-3 cursor-pointer transition-colors">
             <input
               type="checkbox"
               checked={lowResourceMode}
@@ -574,13 +574,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <div className="text-xs font-black text-white uppercase font-p3r-head">
                 Modo Ultra-Ligero (Eco CPU/GPU)
               </div>
-              <p className="text-[11px] text-[#7DA8D6] mt-1">
+              <p className="text-[11px] text-[#92B8E6] mt-1">
                 Desactiva animaciones decorativas, sombras pesadas y fondo geométrico para máximo rendimiento en PC modestos.
               </p>
             </div>
           </label>
 
-          <label className="bg-[#020A1B] p-4 border border-[#184282] hover:border-[#1CE8FF] p3r-cut-tr flex items-start space-x-3 cursor-pointer transition-colors">
+          <label className="bg-[#031233] p-4 border border-[#1C54C7] hover:border-[#1CE8FF] p3r-cut-tr flex items-start space-x-3 cursor-pointer transition-colors">
             <input
               type="checkbox"
               checked={overlayEnabled}
@@ -595,7 +595,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <div className="text-xs font-black text-white uppercase font-p3r-head">
                 Overlay &amp; OCR de Aumentos (Arena / ARAM Caos)
               </div>
-              <p className="text-[11px] text-[#7DA8D6] mt-1">
+              <p className="text-[11px] text-[#92B8E6] mt-1">
                 Solo captura pantalla durante partidas de Arena o ARAM Caos. Desactívalo si juegas solo Grieta del Invocador para 0% consumo de captura.
               </p>
             </div>
@@ -604,14 +604,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       </div>
 
       {/* Datos del Juego y Catálogo */}
-      <div className="bg-[#050E20] p-6 border-2 border-[#16335F] p3r-bevel p3r-shadow-hard space-y-4">
+      <div className="p3r-card p-6 p3r-bevel p3r-shadow-hard space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h3 className="text-base font-black text-white flex items-center space-x-2 uppercase font-p3r tracking-wider">
-              <span className="w-2.5 h-2.5 bg-[#0066FF] transform rotate-45"></span>
+              <span className="w-2.5 h-2.5 bg-[#1CE8FF] transform rotate-45"></span>
               <span>Datos del juego</span>
             </h3>
-            <p className="text-xs text-[#7E9BB8] mt-1">
+            <p className="text-xs text-[#92B8E6] mt-1">
               Catálogo sincronizado con Data Dragon y el cliente de LoL.
             </p>
           </div>
@@ -627,31 +627,31 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </P3rButton>
         </div>
 
-        <div className="p-4 bg-[#030814] border border-[#16335F] flex flex-wrap items-center justify-between gap-3 text-xs p3r-cut-tr">
+        <div className="p-4 bg-[#031233] border border-[#1C54C7] flex flex-wrap items-center justify-between gap-3 text-xs p3r-cut-tr">
           <div className="flex flex-wrap items-center gap-3 font-mono">
             <div className="flex items-center space-x-2">
-              <span className="text-[#7E9BB8]">Parche:</span>
-              <span className="text-[#00E676] font-bold bg-[#050E20] px-2.5 py-1 border border-[#16335F]">
+              <span className="text-[#92B8E6]">Parche:</span>
+              <span className="text-[#00F0A8] font-bold bg-[#060911] px-2.5 py-1 border border-[#1C54C7]">
                 v{formatFullPatchLabel(patchVersion)}
               </span>
             </div>
 
             <div className="flex items-center space-x-2">
-              <span className="text-[#7E9BB8]">Data Dragon:</span>
-              <span className="text-[#00E5FF] bg-[#050E20] px-2.5 py-1 border border-[#16335F]">
+              <span className="text-[#92B8E6]">Data Dragon:</span>
+              <span className="text-[#1CE8FF] bg-[#060911] px-2.5 py-1 border border-[#1C54C7]">
                 {versionInfo?.ddragonVersion || patchVersion}
               </span>
             </div>
 
             <div className="flex items-center space-x-2">
-              <span className="text-[#FFE277] font-bold bg-[#2A1705] border border-[#FFE277]/40 px-2.5 py-1">
+              <span className="text-[#FFE277] font-bold bg-[#241A04] border border-[#FFE277]/60 px-2.5 py-1">
                 {championsCount} campeones cargados
               </span>
             </div>
           </div>
 
           {dataRefreshMsg && (
-            <div className="text-xs text-[#00E676] font-bold bg-[#031A12] border border-[#00E676]/40 px-3 py-1">
+            <div className="text-xs text-[#00F0A8] font-bold bg-[#031F18] border border-[#00F0A8]/60 px-3 py-1">
               {dataRefreshMsg}
             </div>
           )}
@@ -659,9 +659,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       </div>
 
       {/* SECCIÓN PLEGADA: Avanzado / Diagnóstico */}
-      <div className="bg-[#050E20] border-2 border-[#16335F] p3r-bevel p3r-shadow-hard overflow-hidden">
+      <div className="p3r-card p3r-bevel p3r-shadow-hard overflow-hidden">
         <div
-          className="p-6 flex items-center justify-between cursor-pointer hover:bg-[#071329] transition"
+          className="p-6 flex items-center justify-between cursor-pointer hover:bg-[#072B7A]/50 transition"
           onClick={() => setShowAdvancedDiag(!showAdvancedDiag)}
         >
           <div>
@@ -669,16 +669,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <span className="w-2.5 h-2.5 bg-[#FFE277] transform rotate-45"></span>
               <span>Avanzado / Diagnóstico</span>
             </h3>
-            <p className="text-xs text-[#7E9BB8] mt-1">
+            <p className="text-xs text-[#92B8E6] mt-1">
               Herramientas de diagnóstico técnico, enlace LCU, rutas y exportación de logs.
             </p>
           </div>
 
           <button
             type="button"
-            className="flex items-center space-x-1 text-xs font-black px-3 py-1.5 bg-[#030814] text-[#00E5FF] border border-[#16335F] transform -skew-x-8 uppercase font-p3r-head"
+            className="flex items-center space-x-1 text-xs font-black px-3 py-1.5 bg-[#060911] text-[#1CE8FF] border border-[#1C54C7] transform -skew-x-[10deg] uppercase font-p3r-head"
           >
-            <span className="transform skew-x-8 flex items-center space-x-1">
+            <span className="transform skew-x-[10deg] flex items-center space-x-1">
               <span>{showAdvancedDiag ? 'Plegar' : 'Desplegar'}</span>
               {showAdvancedDiag ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
             </span>
@@ -686,17 +686,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
 
         {showAdvancedDiag && (
-          <div className="p-6 pt-0 border-t-2 border-[#16335F] space-y-6">
+          <div className="p-6 pt-0 border-t-2 border-[#1C54C7]/70 space-y-6">
             {/* 1. Diagnóstico de enlace LCU Engine */}
             <div className="pt-4 space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#16335F] pb-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#1C54C7] pb-3">
                 <div className="flex items-center space-x-3">
-                  <span className={`w-3 h-3 transform rotate-45 ${mainLcuState === 'connected' ? 'bg-[#00E676]' : 'bg-[#0066FF]'}`}></span>
+                  <span className={`w-3 h-3 transform rotate-45 ${mainLcuState === 'connected' ? 'bg-[#00F0A8]' : 'bg-[#FF1E56]'}`}></span>
                   <div>
                     <h4 className="text-sm font-black text-white uppercase tracking-wider font-p3r">
                       Diagnóstico en vivo // LCU Engine
                     </h4>
-                    <p className="text-[11px] text-[#7E9BB8]">Canal IPC directo entre Main y Renderer</p>
+                    <p className="text-[11px] text-[#92B8E6]">Canal IPC directo entre Main y Renderer</p>
                   </div>
                 </div>
 
@@ -705,7 +705,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     variant="secondary"
                     size="sm"
                     onClick={onRefreshLcu}
-                    icon={<RefreshCw className="w-3.5 h-3.5 text-[#00E5FF]" />}
+                    icon={<RefreshCw className="w-3.5 h-3.5 text-[#1CE8FF]" />}
                   >
                     Sincronizar ahora
                   </P3rButton>
@@ -714,47 +714,47 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
               {/* Métricas técnicas */}
               <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs font-mono">
-                <div className="bg-[#030814] p-3 border border-[#16335F] p3r-cut-tr">
-                  <div className="text-[#7E9BB8] text-[10px] uppercase font-bold font-p3r-head">Estado en Main</div>
-                  <div className={`mt-1 font-bold text-sm ${mainLcuState === 'connected' ? 'text-[#00E676]' : 'text-[#FF1744]'}`}>
+                <div className="bg-[#031233] p-3 border border-[#1C54C7] p3r-cut-tr">
+                  <div className="text-[#92B8E6] text-[10px] uppercase font-bold font-p3r-head">Estado en Main</div>
+                  <div className={`mt-1 font-bold text-sm ${mainLcuState === 'connected' ? 'text-[#00F0A8]' : 'text-[#FF1E56]'}`}>
                     {mainLcuState.toUpperCase()}
                   </div>
                 </div>
 
-                <div className="bg-[#030814] p-3 border border-[#16335F] p3r-cut-tr">
-                  <div className="text-[#7E9BB8] text-[10px] uppercase font-bold font-p3r-head">Estado en Renderer</div>
-                  <div className={`mt-1 font-bold text-sm ${lcuState === 'connected' ? 'text-[#00E676]' : 'text-[#FF1744]'}`}>
+                <div className="bg-[#031233] p-3 border border-[#1C54C7] p3r-cut-tr">
+                  <div className="text-[#92B8E6] text-[10px] uppercase font-bold font-p3r-head">Estado en Renderer</div>
+                  <div className={`mt-1 font-bold text-sm ${lcuState === 'connected' ? 'text-[#00F0A8]' : 'text-[#FF1E56]'}`}>
                     {lcuState.toUpperCase()}
                   </div>
                 </div>
 
-                <div className="bg-[#030814] p-3 border border-[#16335F] p3r-cut-tr">
-                  <div className="text-[#7E9BB8] text-[10px] uppercase font-bold font-p3r-head">Puerto LCU</div>
+                <div className="bg-[#031233] p-3 border border-[#1C54C7] p3r-cut-tr">
+                  <div className="text-[#92B8E6] text-[10px] uppercase font-bold font-p3r-head">Puerto LCU</div>
                   <div className="mt-1 font-bold text-white text-sm">
                     {lcuPort || 'No detectado'}
                   </div>
                 </div>
 
-                <div className="bg-[#030814] p-3 border border-[#16335F] p3r-cut-tr">
-                  <div className="text-[#7E9BB8] text-[10px] uppercase font-bold font-p3r-head">Último Evento</div>
-                  <div className="mt-1 text-[#00E5FF] truncate text-xs" title={`${lastIpcEvent} (${lastIpcTimestamp})`}>
+                <div className="bg-[#031233] p-3 border border-[#1C54C7] p3r-cut-tr">
+                  <div className="text-[#92B8E6] text-[10px] uppercase font-bold font-p3r-head">Último Evento</div>
+                  <div className="mt-1 text-[#1CE8FF] truncate text-xs" title={`${lastIpcEvent} (${lastIpcTimestamp})`}>
                     {lastIpcTimestamp || 'N/A'} • {lastIpcEvent || 'Ninguno'}
                   </div>
                 </div>
               </div>
 
               {/* Registro de enlace */}
-              <div className="bg-[#030814] p-3 border border-[#16335F] text-xs flex items-center space-x-2">
-                <Terminal className="w-4 h-4 text-[#7E9BB8] shrink-0" />
-                <span className="text-[#7E9BB8] font-bold uppercase text-[11px] font-p3r-head">Registro de enlace:</span>
-                <span className={`font-mono ${lastConnectionError ? 'text-[#FF1744] font-bold' : 'text-[#00E676]'}`}>
+              <div className="bg-[#031233] p-3 border border-[#1C54C7] text-xs flex items-center space-x-2">
+                <Terminal className="w-4 h-4 text-[#92B8E6] shrink-0" />
+                <span className="text-[#92B8E6] font-bold uppercase text-[11px] font-p3r-head">Registro de enlace:</span>
+                <span className={`font-mono ${lastConnectionError ? 'text-[#FF1E56] font-bold' : 'text-[#00F0A8]'}`}>
                   {lastConnectionError || 'Conexión activa con el cliente de LoL'}
                 </span>
               </div>
             </div>
 
             {/* 2. Ruta de instalación y Prueba de Conexión */}
-            <div className="space-y-3 pt-3 border-t border-[#16335F]">
+            <div className="space-y-3 pt-3 border-t border-[#1C54C7]">
               <div className="text-xs font-bold text-white uppercase font-p3r-head">
                 Ruta de Instalación de League of Legends
               </div>
@@ -766,7 +766,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     value={leaguePath}
                     onChange={(e) => setLeaguePath(e.target.value)}
                     placeholder="Ej: C:\Riot Games\League of Legends"
-                    className="w-full bg-[#030814] border border-[#16335F] focus:border-[#00E5FF] px-4 py-2.5 text-xs text-white focus:outline-none font-mono"
+                    className="w-full bg-[#031233] border border-[#1C54C7] focus:border-[#1CE8FF] px-4 py-2.5 text-xs text-white focus:outline-none font-mono"
                   />
                 </div>
 
@@ -774,7 +774,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   variant="secondary"
                   size="md"
                   onClick={handleSelectFolder}
-                  icon={<FolderOpen className="w-4 h-4 text-[#00E5FF]" />}
+                  icon={<FolderOpen className="w-4 h-4 text-[#1CE8FF]" />}
                 >
                   Examinar...
                 </P3rButton>
@@ -784,7 +784,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   size="md"
                   onClick={handleTestLcuConnection}
                   disabled={testingLcu}
-                  icon={testingLcu ? <RefreshCw className="w-4 h-4 animate-spin text-[#030814]" /> : <Terminal className="w-4 h-4 text-[#030814]" />}
+                  icon={testingLcu ? <RefreshCw className="w-4 h-4 animate-spin text-[#072B7A]" /> : <Terminal className="w-4 h-4 text-[#072B7A]" />}
                 >
                   Probar conexión
                 </P3rButton>
@@ -792,7 +792,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
               {/* Reporte detallado si se probó */}
               {lcuReport && (
-                <div className="space-y-3 mt-3 pt-3 border-t border-[#16335F]">
+                <div className="space-y-3 mt-3 pt-3 border-t border-[#1C54C7]">
                   <div className="flex justify-between items-center text-xs font-semibold">
                     <span className="text-white font-p3r-head uppercase">Resultado:</span>
                     <P3rBadge
@@ -812,8 +812,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                             key={idx}
                             className={`p-2.5 text-xs border p3r-cut-tr ${
                               ok
-                                ? 'bg-[#031A12] border-[#00E676] text-[#00E676]'
-                                : 'bg-[#2A050A] border-[#FF1744] text-[#FF1744]'
+                                ? 'bg-[#031F18] border-[#00F0A8] text-[#00F0A8]'
+                                : 'bg-[#260612] border-[#FF1E56] text-[#FF4D79]'
                             }`}
                           >
                             <div className="flex items-center justify-between font-bold">
@@ -821,7 +821,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                               <span className="text-[10px] uppercase font-mono">{statusLabel}</span>
                             </div>
                             {summaryText && (
-                              <div className="text-[11px] text-[#CBD5E1] mt-0.5 font-mono break-all">
+                              <div className="text-[11px] text-[#E6F4FF] mt-0.5 font-mono break-all">
                                 {summaryText}
                               </div>
                             )}
@@ -835,10 +835,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
 
             {/* 3. Exportación de Diagnóstico y Limpieza */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-[#16335F]">
-              <div className="bg-[#030814] p-4 border border-[#16335F] p3r-cut-tr space-y-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-[#1C54C7]">
+              <div className="bg-[#031233] p-4 border border-[#1C54C7] p3r-cut-tr space-y-2">
                 <div className="text-xs font-black text-white uppercase font-p3r-head">Exportar Diagnóstico</div>
-                <p className="text-[11px] text-[#7E9BB8]">
+                <p className="text-[11px] text-[#92B8E6]">
                   Genera un archivo JSON sanitizado con logs y estado para soporte.
                 </p>
                 <div className="pt-1">
@@ -847,21 +847,21 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     size="sm"
                     onClick={handleExportDiagnostic}
                     disabled={exportingDiag}
-                    icon={<Download className="w-3.5 h-3.5 text-[#00E5FF]" />}
+                    icon={<Download className="w-3.5 h-3.5 text-[#1CE8FF]" />}
                   >
                     {exportingDiag ? 'Exportando...' : 'Exportar diagnóstico'}
                   </P3rButton>
                 </div>
                 {diagMessage && (
-                  <div className={`mt-2 text-[11px] p-2 border ${diagMessage.type === 'success' ? 'text-[#00E676] border-[#00E676]/40 bg-[#031A12]' : 'text-[#FF1744] border-[#FF1744]/40 bg-[#2A050A]'}`}>
+                  <div className={`mt-2 text-[11px] p-2 border ${diagMessage.type === 'success' ? 'text-[#00F0A8] border-[#00F0A8]/50 bg-[#031F18]' : 'text-[#FF4D79] border-[#FF1E56]/50 bg-[#260612]'}`}>
                     {diagMessage.text}
                   </div>
                 )}
               </div>
 
-              <div className="bg-[#030814] p-4 border border-[#16335F] p3r-cut-tr space-y-2">
+              <div className="bg-[#031233] p-4 border border-[#1C54C7] p3r-cut-tr space-y-2">
                 <div className="text-xs font-black text-white uppercase font-p3r-head">Limpieza de Importaciones</div>
-                <p className="text-[11px] text-[#7E9BB8]">
+                <p className="text-[11px] text-[#92B8E6]">
                   Elimina páginas de runas y conjuntos de objetos creados por la app (EAsy, [IL]).
                 </p>
                 <div className="pt-1">
@@ -876,7 +876,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   </P3rButton>
                 </div>
                 {cleanResultMsg && (
-                  <div className="mt-2 text-[11px] p-2 border border-[#00E676]/40 bg-[#031A12] text-[#00E676]">
+                  <div className="mt-2 text-[11px] p-2 border border-[#00F0A8]/50 bg-[#031F18] text-[#00F0A8]">
                     {cleanResultMsg}
                   </div>
                 )}
@@ -887,38 +887,38 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       </div>
 
       {/* Monitor de Límites de Uso */}
-      <div className="bg-[#050E20] p-6 border-2 border-[#16335F] p3r-bevel p3r-shadow-hard space-y-4">
+      <div className="p3r-card p-6 p3r-bevel p3r-shadow-hard space-y-4">
         <h3 className="text-base font-black text-white flex items-center space-x-2 uppercase font-p3r tracking-wider">
-          <span className="w-2.5 h-2.5 bg-[#00E5FF] transform rotate-45"></span>
+          <span className="w-2.5 h-2.5 bg-[#1CE8FF] transform rotate-45"></span>
           <span>Límites de uso</span>
         </h3>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs font-mono">
-          <div className="bg-[#030814] p-4 border border-[#16335F] p3r-cut-tr">
+          <div className="bg-[#031233] p-4 border border-[#1C54C7] p3r-cut-tr">
             <div className="font-bold text-white mb-2 font-p3r-head uppercase">Riot Games API</div>
-            <div className="text-[#7E9BB8] space-y-1">
+            <div className="text-[#92B8E6] space-y-1">
               <div>Límite: 20 peticiones / seg • 100 / 2 min</div>
-              <div className="text-[#00E676] font-bold mt-2">Control de tasa activo</div>
+              <div className="text-[#00F0A8] font-bold mt-2">Control de tasa activo</div>
             </div>
           </div>
 
-          <div className="bg-[#030814] p-4 border border-[#16335F] p3r-cut-tr">
+          <div className="bg-[#031233] p-4 border border-[#1C54C7] p3r-cut-tr">
             <div className="font-bold text-white mb-2 font-p3r-head uppercase">Google Gemini API</div>
-            <div className="text-[#7E9BB8] space-y-1">
+            <div className="text-[#92B8E6] space-y-1">
               <div>Peticiones hoy: {quotaInfo?.standardRequestsToday ?? 0} / 1500</div>
-              <div className="text-[#00E676] font-bold mt-2">Gemini 2.5 Flash</div>
+              <div className="text-[#00F0A8] font-bold mt-2">Gemini 2.5 Flash</div>
             </div>
           </div>
         </div>
       </div>
 
       {/* Footer de versión */}
-      <div className="pt-4 border-t-2 border-[#16335F] flex items-center justify-between text-[11px] text-[#7E9BB8] font-mono">
+      <div className="pt-4 border-t-2 border-[#1C54C7] flex items-center justify-between text-[11px] text-[#92B8E6] font-mono">
         <div>
           <span>EAsy</span> • <span>Parche: <strong className="text-white">v{formatFullPatchLabel(patchVersion)}</strong></span>
         </div>
         <div>
-          <span>OP.GG & LCU</span>
+          <span>OP.GG &amp; LCU</span>
         </div>
       </div>
     </div>

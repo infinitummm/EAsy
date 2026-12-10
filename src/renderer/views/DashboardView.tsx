@@ -45,7 +45,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   gameflow,
   autoAcceptEnabled,
   autoAcceptDelay,
-  displayPatch = '26.23',
+  displayPatch = '26.24',
   overlayEnabled = true,
   lowResourceMode = false,
   onToggleAutoAccept,
@@ -133,7 +133,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       desc: 'Counters OP.GG en vivo, hover y lock automático por rol.',
       tag: gameflow === 'ChampSelect' ? 'EN CURSO' : 'LISTO',
       icon: Sword,
-      accent: 'border-[#1CE8FF]/60 hover:border-[#1CE8FF]',
+      accent: 'border-[#1CE8FF]/70 hover:border-white',
     },
     {
       id: 'matchup',
@@ -142,7 +142,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       desc: `Parche ${displayPatch} actualizado con builds, órdenes e items.`,
       tag: `PARCHE ${displayPatch}`,
       icon: BookOpen,
-      accent: 'border-[#0B5CFF]/60 hover:border-[#1CE8FF]',
+      accent: 'border-[#1C54C7] hover:border-[#1CE8FF]',
     },
     {
       id: 'profile',
@@ -151,7 +151,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       desc: 'Rango, maestrías e historial de partidas con objetos.',
       tag: 'SYNC LCU',
       icon: User,
-      accent: 'border-[#184282] hover:border-[#1CE8FF]',
+      accent: 'border-[#1C54C7] hover:border-[#1CE8FF]',
     },
     {
       id: 'settings',
@@ -160,12 +160,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       desc: 'Prioridad de campeones, hechizos D/F y modo ultra-ligero.',
       tag: lowResourceMode ? 'ECO ACTIVO' : 'CONFIG',
       icon: Settings,
-      accent: 'border-[#184282] hover:border-[#1CE8FF]',
+      accent: 'border-[#1C54C7] hover:border-[#1CE8FF]',
     },
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 animate-p3r-wipe">
       <P3rViewHeader
         kicker="S.E.E.S. COMANDO"
         title="PANEL TÁCTICO"
@@ -188,24 +188,29 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         }
       />
 
-      {/* Fila Principal de Telemetría (3 tarjetas P3R) */}
+      {/* Fila Principal de Telemetría (3 tarjetas P3R ordenadas) */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {/* Tarjeta 1: Enlace Cliente LoL */}
-        <div className="p3r-card bg-[#061430] border-2 border-[#184282] p3r-bevel p3r-shadow-hard p-5 relative overflow-hidden">
+        <div className="p3r-card p3r-bevel p3r-shadow-hard p-5 relative overflow-hidden">
+          <div
+            className={`absolute top-0 left-0 right-0 h-1 ${
+              isConnected ? 'bg-[#00F0A8]' : isConnecting ? 'bg-[#FFE277]' : 'bg-[#FF1E56]'
+            }`}
+          />
           <div className="flex items-center justify-between mb-3">
-            <span className="text-[11px] font-p3r-head font-black uppercase tracking-widest text-[#7DA8D6]">
-              ENLACE LCU
+            <span className="px-2 py-0.5 bg-white text-[#072B7A] text-[10px] font-p3r-head font-black uppercase tracking-widest transform -skew-x-[10deg]">
+              <span className="transform skew-x-[10deg] inline-block">ENLACE LCU</span>
             </span>
             {isConnected ? (
               <CheckCircle2 className="w-5 h-5 text-[#00F0A8]" />
             ) : (
-              <XCircle className="w-5 h-5 text-[#FF2352]" />
+              <XCircle className="w-5 h-5 text-[#FF1E56]" />
             )}
           </div>
           <div className="text-2xl font-p3r font-black uppercase tracking-wider text-white">
             {isConnected ? 'CONECTADO' : isConnecting ? 'CONECTANDO...' : 'SIN CLIENTE'}
           </div>
-          <p className="text-xs text-[#7DA8D6] mt-1.5 font-mono">
+          <p className="text-xs text-[#C6F8FF]/80 mt-2 font-mono">
             {isConnected
               ? 'Escucha pasiva activa vía lockfile local.'
               : 'Modo reposo ultra-ligero (0 procesos PowerShell).'}
@@ -213,18 +218,19 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
 
         {/* Tarjeta 2: Fase y Parche */}
-        <div className="p3r-card bg-[#061430] border-2 border-[#184282] p3r-bevel p3r-shadow-hard p-5 relative overflow-hidden">
+        <div className="p3r-card p3r-bevel p3r-shadow-hard p-5 relative overflow-hidden">
+          <div className="absolute top-0 left-0 right-0 h-1 bg-[#1CE8FF]" />
           <div className="flex items-center justify-between mb-3">
-            <span className="text-[11px] font-p3r-head font-black uppercase tracking-widest text-[#7DA8D6]">
-              FASE / META ACTUAL
+            <span className="px-2 py-0.5 bg-white text-[#072B7A] text-[10px] font-p3r-head font-black uppercase tracking-widest transform -skew-x-[10deg]">
+              <span className="transform skew-x-[10deg] inline-block">FASE / META</span>
             </span>
             <Shield className="w-5 h-5 text-[#1CE8FF]" />
           </div>
           <div className="text-2xl font-p3r font-black uppercase tracking-wider text-[#1CE8FF] truncate">
             {formatGameflowPhase(gameflow)}
           </div>
-          <div className="mt-2 flex items-center space-x-2">
-            <P3rBadge label={`OP.GG PARCHE ${displayPatch}`} variant="cyan" />
+          <div className="mt-2.5 flex flex-wrap items-center gap-2">
+            <P3rBadge label={`OP.GG PARCHE ${displayPatch}`} variant="black" />
             {activeGameMode && (
               <P3rBadge
                 label={activeGameMode === 'arena' ? 'ARENA' : 'ARAM CAOS'}
@@ -235,33 +241,36 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
 
         {/* Tarjeta 3: Perfil de Rendimiento */}
-        <div className="p3r-card bg-[#061430] border-2 border-[#184282] p3r-bevel p3r-shadow-hard p-5 relative overflow-hidden">
-          <div className="flex items-center justify-between mb-3">
-            <span className="text-[11px] font-p3r-head font-black uppercase tracking-widest text-[#7DA8D6]">
-              CONSUMO Y RENDIMIENTO
-            </span>
-            <Cpu className="w-5 h-5 text-[#00F0A8]" />
-          </div>
-          <div className="flex items-center justify-between">
-            <div>
-              <div className="text-xl font-p3r font-black uppercase tracking-wider text-white">
-                {lowResourceMode ? 'MODO ULTRA-LIGERO' : 'MOTOR P3R FLUIDO'}
-              </div>
-              <p className="text-xs text-[#7DA8D6] mt-1">
-                {lowResourceMode
-                  ? 'Animaciones y overlays pausados para mínimos FPS/RAM.'
-                  : 'GPU ligera sin blur; OCR solo activo en Arena/ARAM Caos.'}
-              </p>
+        <div className="p3r-card p3r-bevel p3r-shadow-hard p-5 relative overflow-hidden flex flex-col justify-between">
+          <div
+            className={`absolute top-0 left-0 right-0 h-1 ${
+              lowResourceMode ? 'bg-[#00F0A8]' : 'bg-[#FFE277]'
+            }`}
+          />
+          <div>
+            <div className="flex items-center justify-between mb-3">
+              <span className="px-2 py-0.5 bg-white text-[#072B7A] text-[10px] font-p3r-head font-black uppercase tracking-widest transform -skew-x-[10deg]">
+                <span className="transform skew-x-[10deg] inline-block">RENDIMIENTO</span>
+              </span>
+              <Cpu className="w-5 h-5 text-[#FFE277]" />
             </div>
+            <div className="text-xl font-p3r font-black uppercase tracking-wider text-white">
+              {lowResourceMode ? 'MODO ULTRA-LIGERO' : 'MOTOR P3R FLUIDO'}
+            </div>
+            <p className="text-xs text-[#C6F8FF]/80 mt-1.5">
+              {lowResourceMode
+                ? 'Animaciones y overlays pausados para mínimos FPS/RAM.'
+                : 'GPU ligera sin blur; OCR solo activo en Arena/ARAM Caos.'}
+            </p>
           </div>
           {onToggleLowResourceMode && (
             <button
               type="button"
               onClick={() => onToggleLowResourceMode(!lowResourceMode)}
-              className={`mt-3 w-full py-1.5 px-3 border text-[11px] font-p3r-head font-black uppercase tracking-wider transition cursor-pointer ${
+              className={`mt-3 w-full py-1.5 px-3 border text-[11px] font-p3r-head font-black uppercase tracking-wider transition-colors cursor-pointer ${
                 lowResourceMode
-                  ? 'bg-[#00F0A8]/15 border-[#00F0A8] text-[#00F0A8]'
-                  : 'bg-[#020A1B] border-[#184282] text-[#89A8CC] hover:border-[#1CE8FF] hover:text-white'
+                  ? 'bg-[#031F18] border-[#00F0A8] text-[#00F0A8] hover:bg-[#053327]'
+                  : 'bg-[#060911] border-[#1C54C7] text-[#C6F8FF] hover:border-white hover:bg-white hover:text-[#072B7A]'
               }`}
             >
               {lowResourceMode ? 'DESACTIVAR MODO ECO' : 'ACTIVAR MODO ULTRA-LIGERO'}
@@ -272,7 +281,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
       {/* Accesos Tácticos Rápidos */}
       {onNavigate && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {quickModules.map((mod) => {
             const Icon = mod.icon;
             return (
@@ -280,26 +289,26 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 key={mod.id}
                 type="button"
                 onClick={() => onNavigate(mod.id)}
-                className={`group text-left bg-[#040E24] border-2 ${mod.accent} p3r-bevel-sm p-4 transition-all hover:-translate-y-0.5 p3r-shadow-hard cursor-pointer`}
+                className={`group text-left bg-[#04153B] hover:bg-[#072B7A] border-2 ${mod.accent} p3r-bevel-sm p-4 transition-all hover:-translate-y-0.5 p3r-shadow-hard cursor-pointer relative overflow-hidden`}
               >
-                <div className="flex items-center justify-between mb-2">
-                  <span className="font-p3r font-black text-xs text-[#1CE8FF] tracking-widest">
+                <div className="flex items-center justify-between mb-2.5">
+                  <span className="font-p3r font-black text-xs px-2 py-0.5 bg-[#060911] text-[#1CE8FF] border border-[#1C54C7] tracking-widest">
                     {mod.num}
                   </span>
-                  <span className="text-[10px] font-mono font-bold px-2 py-0.5 bg-[#061430] border border-[#184282] text-[#C6F8FF]">
+                  <span className="text-[10px] font-mono font-black px-2 py-0.5 bg-[#031233] border border-[#1C54C7] text-white group-hover:border-[#FF1E56]">
                     {mod.tag}
                   </span>
                 </div>
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center space-x-2">
-                    <Icon className="w-4 h-4 text-[#1CE8FF]" />
-                    <span className="font-p3r font-black text-sm uppercase tracking-wider text-white group-hover:text-[#1CE8FF] transition-colors">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center space-x-2 min-w-0">
+                    <Icon className="w-4 h-4 text-[#1CE8FF] shrink-0" />
+                    <span className="font-p3r font-black text-sm uppercase tracking-wider text-white group-hover:text-[#FFE277] transition-colors truncate">
                       {mod.title}
                     </span>
                   </div>
-                  <ArrowUpRight className="w-4 h-4 text-[#7DA8D6] group-hover:text-[#1CE8FF] transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                  <ArrowUpRight className="w-4 h-4 text-[#92B8E6] group-hover:text-white transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 shrink-0" />
                 </div>
-                <p className="text-[11px] text-[#7DA8D6] mt-1.5 leading-relaxed">{mod.desc}</p>
+                <p className="text-[11px] text-[#C6F8FF]/75 mt-2 leading-relaxed">{mod.desc}</p>
               </button>
             );
           })}
@@ -309,17 +318,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       {/* Control de Auto-Accept y Overlay In-Game */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         {/* Auto-Accept Card */}
-        <div className="bg-[#061430] border-2 border-[#184282] p3r-bevel p3r-shadow-hard p-6 space-y-5">
+        <div className="p3r-card p3r-bevel p3r-shadow-hard p-6 space-y-5">
           <div className="flex items-start justify-between gap-4">
             <div className="flex items-start space-x-3">
-              <div className="w-10 h-10 bg-[#0A62D0]/25 border border-[#1CE8FF]/50 p3r-bevel-sm flex items-center justify-center shrink-0">
-                <Zap className="w-5 h-5 text-[#1CE8FF]" />
+              <div className="w-10 h-10 bg-white text-[#072B7A] p3r-bevel-sm flex items-center justify-center shrink-0 shadow-[3px_3px_0px_#FF1E56]">
+                <Zap className="w-5 h-5" />
               </div>
               <div>
                 <h2 className="font-p3r font-black text-lg uppercase tracking-wider text-white">
                   AUTO-ACEPTACIÓN HUMANA
                 </h2>
-                <p className="text-xs text-[#7DA8D6] mt-0.5">
+                <p className="text-xs text-[#C6F8FF]/80 mt-0.5">
                   Acepta el ReadyCheck automáticamente con un retardo configurable y variación natural.
                 </p>
               </div>
@@ -328,25 +337,25 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <button
               type="button"
               onClick={onToggleAutoAccept}
-              className={`px-4 py-1.5 border-2 font-p3r font-black text-xs uppercase tracking-wider transform -skew-x-10 transition cursor-pointer shrink-0 ${
+              className={`px-4 py-1.5 border-2 font-p3r font-black text-xs uppercase tracking-wider transform -skew-x-[10deg] transition-colors cursor-pointer shrink-0 shadow-[3px_3px_0px_#020818] ${
                 autoAcceptEnabled
-                  ? 'bg-[#00F0A8] text-[#020A1B] border-white'
-                  : 'bg-[#020A1B] text-[#7DA8D6] border-[#184282] hover:border-[#1CE8FF]'
+                  ? 'bg-white text-[#072B7A] border-white border-l-4 border-l-[#00C853]'
+                  : 'bg-[#060911] text-[#92B8E6] border-[#1C54C7] hover:border-[#FF1E56] hover:text-white'
               }`}
             >
-              <span className="transform skew-x-10 inline-block">
+              <span className="transform skew-x-[10deg] inline-block">
                 {autoAcceptEnabled ? 'ACTIVO' : 'INACTIVO'}
               </span>
             </button>
           </div>
 
-          <div className="bg-[#020A1B] border border-[#184282] p-4 space-y-3 p3r-cut-tr">
+          <div className="bg-[#031233] border border-[#1C54C7] p-4 space-y-3 p3r-cut-tr">
             <div className="flex items-center justify-between text-xs">
               <span className="flex items-center space-x-1.5 text-[#C6F8FF] font-bold uppercase font-p3r-head">
                 <Clock className="w-3.5 h-3.5 text-[#1CE8FF]" />
                 <span>Retardo de respuesta</span>
               </span>
-              <span className="font-mono font-black text-[#1CE8FF] text-sm">
+              <span className="font-mono font-black text-[#FFE277] text-sm">
                 {autoAcceptDelay}s
               </span>
             </div>
@@ -367,10 +376,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   key={preset}
                   type="button"
                   onClick={() => onChangeDelay(preset)}
-                  className={`flex-1 py-1 text-xs font-mono font-bold border transition cursor-pointer ${
+                  className={`flex-1 py-1.5 text-xs font-mono font-black border transition-colors cursor-pointer ${
                     autoAcceptDelay === preset
-                      ? 'bg-[#1CE8FF] text-[#020A1B] border-[#1CE8FF]'
-                      : 'bg-[#061430] text-[#7DA8D6] border-[#184282] hover:border-[#1CE8FF] hover:text-white'
+                      ? 'bg-white text-[#072B7A] border-white shadow-[2px_2px_0px_#FF1E56]'
+                      : 'bg-[#04153B] text-[#C6F8FF] border-[#1C54C7] hover:border-[#1CE8FF] hover:text-white'
                   }`}
                 >
                   {preset}s
@@ -381,19 +390,19 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
 
         {/* Overlay Arena / ARAM Caos & Borderless */}
-        <div className="bg-[#061430] border-2 border-[#184282] p3r-bevel p3r-shadow-hard p-6 space-y-4">
+        <div className="p3r-card p3r-bevel p3r-shadow-hard p-6 space-y-4">
           <div className="flex items-start justify-between gap-4">
             <div className="flex items-start space-x-3">
-              <div className="w-10 h-10 bg-[#0A62D0]/25 border border-[#1CE8FF]/50 p3r-bevel-sm flex items-center justify-center shrink-0">
-                <Layers className="w-5 h-5 text-[#FFD836]" />
+              <div className="w-10 h-10 bg-[#060911] border border-[#FFE277] p3r-bevel-sm flex items-center justify-center shrink-0 shadow-[3px_3px_0px_#0B4CD6]">
+                <Layers className="w-5 h-5 text-[#FFE277]" />
               </div>
               <div>
                 <h2 className="font-p3r font-black text-lg uppercase tracking-wider text-white">
                   OVERLAY IN-GAME (ARENA / ARAM)
                 </h2>
-                <p className="text-xs text-[#7DA8D6] mt-0.5">
+                <p className="text-xs text-[#C6F8FF]/80 mt-0.5">
                   Lee aumentos en pantalla mediante OCR bajo demanda. Pulsa{' '}
-                  <kbd className="px-1.5 py-0.5 bg-[#020A1B] border border-[#184282] text-[#1CE8FF] font-mono">
+                  <kbd className="px-1.5 py-0.5 bg-[#060911] border border-[#1C54C7] text-[#1CE8FF] font-mono">
                     Ctrl+Shift+O
                   </kbd>{' '}
                   para mostrar u ocultar.
@@ -405,22 +414,24 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               <button
                 type="button"
                 onClick={() => onToggleOverlayEnabled(!overlayEnabled)}
-                className={`px-3 py-1 border font-p3r font-black text-[11px] uppercase tracking-wider cursor-pointer shrink-0 ${
+                className={`px-3 py-1.5 border font-p3r font-black text-[11px] uppercase tracking-wider cursor-pointer shrink-0 transform -skew-x-[10deg] ${
                   overlayEnabled
-                    ? 'bg-[#1CE8FF]/15 border-[#1CE8FF] text-[#1CE8FF]'
-                    : 'bg-[#020A1B] border-[#184282] text-[#7DA8D6]'
+                    ? 'bg-white border-white text-[#072B7A] border-l-4 border-l-[#1CE8FF]'
+                    : 'bg-[#060911] border-[#1C54C7] text-[#92B8E6] hover:text-white'
                 }`}
               >
-                {overlayEnabled ? 'HABILITADO' : 'DESACTIVADO'}
+                <span className="transform skew-x-[10deg] inline-block">
+                  {overlayEnabled ? 'HABILITADO' : 'DESACTIVADO'}
+                </span>
               </button>
             )}
           </div>
 
-          <div className="bg-[#020A1B] border border-[#184282] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="bg-[#031233] border border-[#1C54C7] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 p3r-cut-tr">
             <div className="flex items-start space-x-2.5">
               <Monitor
                 className={`w-4 h-4 mt-0.5 shrink-0 ${
-                  borderlessStatus?.isBorderless ? 'text-[#00F0A8]' : 'text-[#FFD836]'
+                  borderlessStatus?.isBorderless ? 'text-[#00F0A8]' : 'text-[#FFE277]'
                 }`}
               />
               <div className="text-xs">
@@ -431,10 +442,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       : 'Requiere modo Ventana Sin Bordes'}
                   </span>
                   {!borderlessStatus?.isBorderless && borderlessStatus && (
-                    <AlertTriangle className="w-3.5 h-3.5 text-[#FFD836]" />
+                    <AlertTriangle className="w-3.5 h-3.5 text-[#FFE277]" />
                   )}
                 </div>
-                <div className="text-[11px] text-[#7DA8D6] font-mono mt-0.5 truncate max-w-xs">
+                <div className="text-[11px] text-[#92B8E6] font-mono mt-0.5 truncate max-w-xs">
                   {borderlessStatus?.configPath || 'Detectando ruta Config/game.cfg...'}
                 </div>
               </div>
@@ -463,7 +474,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </div>
 
           {overlayMsg && (
-            <div className="text-xs font-mono px-3 py-2 bg-[#041D35] border border-[#1CE8FF]/50 text-[#C6F8FF]">
+            <div className="text-xs font-mono px-3 py-2 bg-[#060911] border-l-4 border-[#1CE8FF] text-[#C6F8FF]">
               {overlayMsg}
             </div>
           )}

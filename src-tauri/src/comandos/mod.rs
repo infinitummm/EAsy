@@ -22,7 +22,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use tauri::State;
 
-const DEFAULT_DDRAGON_PATCH: &str = "16.23.1";
+const DEFAULT_DDRAGON_PATCH: &str = "16.24.1";
 
 pub struct EstadoApp {
     pub bd: AlmacenamientoBd,
@@ -53,7 +53,7 @@ pub struct ReporteDeteccionLcu {
 
 fn format_display_patch(ver: &str) -> String {
     if let Some(rest) = ver.strip_prefix("16.") {
-        let major = rest.split('.').next().unwrap_or("23");
+        let major = rest.split('.').next().unwrap_or("24");
         return format!("26.{}", major);
     }
     ver.to_string()
@@ -1152,6 +1152,55 @@ pub async fn opgg_mcp_raw_call(
         "status": status,
         "text": text
     }))
+}
+
+#[tauri::command]
+pub async fn http_get_public_json(
+    payload: Option<String>,
+    estado: State<'_, EstadoApp>,
+) -> Result<serde_json::Value, String> {
+    let url = payload
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| "URL vacía para http_get_public_json".to_string())?;
+
+    let rest = url
+        .strip_prefix("https://")
+        .ok_or_else(|| "Solo se permiten peticiones HTTPS".to_string())?;
+
+    let authority = rest
+        .split(&['/', '?', '#'][..])
+        .next()
+        .unwrap_or("");
+
+    if authority.is_empty() || authority.contains('@') || authority.contains(':') {
+        return Err("Host inválido en URL pública".to_string());
+    }
+
+    let host_lower = authority.to_ascii_lowercase();
+    let allowed = matches!(
+        host_lower.as_str(),
+        "ddragon.leagueoflegends.com" | "raw.communitydragon.org" | "cdn.merakianalytics.com"
+    );
+    if !allowed {
+        return Err(format!("Dominio no autorizado: {}", host_lower));
+    }
+
+    let res = estado
+        .http_client
+        .get(&url)
+        .timeout(std::time::Duration::from_secs(8))
+        .send()
+        .await
+        .map_err(|e| format!("Error de red en http_get_public_json: {}", e))?;
+
+    if !res.status().is_success() {
+        return Err(format!("Respuesta HTTP {} desde {}", res.status().as_u16(), host_lower));
+    }
+
+    res.json::<serde_json::Value>()
+        .await
+        .map_err(|e| format!("JSON inválido desde {}: {}", host_lower, e))
 }
 
 #[tauri::command]

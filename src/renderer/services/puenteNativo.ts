@@ -26,13 +26,20 @@ import { formatDisplayPatch } from '../../shared/patchUtils';
 import { OpGgClient } from '../../main/opgg/OpGgClient';
 import { getChampionName, getChampionById, ALL_CHAMPIONS, registrarCampeones } from '../../shared/champions';
 import { getAccurateFallbackRecommendation } from '../../shared/buildDatabase';
+import {
+  fetchMerakiChampionProfiles,
+  fetchLiveDataDragonRuneIds,
+  getLiveMetaSourcesStatus,
+  isAllowedPublicJsonUrl,
+  markOpGgSourceStatus,
+} from '../../shared/realTimeMeta';
 
 export const esEntornoTauri = (): boolean => {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 };
 
-let cachedLivePatch = '16.23.1';
-let cachedDisplayPatch = '26.23';
+let cachedLivePatch = '16.24.1';
+let cachedDisplayPatch = '26.24';
 let lastPatchFetchMs = 0;
 
 // Caché híbrida en memoria + respaldo en SQLite/localStorage para OpGgClient
@@ -143,7 +150,7 @@ async function resolveDynamicPatch(): Promise<{ patch: string; displayPatch: str
       }
     }
   } catch {
-    // Mantener fallback actual 16.23.1 / 26.23
+    // Mantener fallback actual 16.24.1 / 26.24
   }
   return { patch: cachedLivePatch, displayPatch: cachedDisplayPatch };
 }
@@ -481,7 +488,54 @@ export function crearPuenteNativo() {
     getPatchDiff: (patch?: string) => genericInvoke(IPC_CHANNELS.PATCH_DIFF_GET, patch),
     getGroundingQuota: () => genericInvoke(IPC_CHANNELS.AI_GET_GROUNDING_QUOTA),
     getLaneMetaChampions: async (forceRefresh = false) => {
-      return await opggClientInstancia.getLaneMetaChampions(forceRefresh);
+      const data = await opggClientInstancia.getLaneMetaChampions(forceRefresh);
+      markOpGgSourceStatus('live', 'Meta Tier List OP.GG sincronizada', cachedDisplayPatch);
+      return data;
+    },
+    getChampionSynergies: async (params: {
+      championId: number;
+      allyRole: Role;
+      myRole: Role;
+      forceRefresh?: boolean;
+    }) => {
+      const res = await opggClientInstancia.getChampionSynergies(params);
+      markOpGgSourceStatus('live', 'Counters y sinergias OP.GG en vivo', cachedDisplayPatch);
+      return res;
+    },
+    fetchPublicJson: async (url: string) => {
+      if (!isAllowedPublicJsonUrl(url)) {
+        throw new Error(`URL pública no autorizada: ${url}`);
+      }
+      if (esEntornoTauri()) {
+        return await invoke('http_get_public_json', { payload: url });
+      }
+      const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = controller ? setTimeout(() => controller.abort(), 8000) : null;
+      try {
+        const res = await fetch(url, { method: 'GET', signal: controller?.signal });
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status} consultando ${url}`);
+        }
+        return await res.json();
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
+    },
+    getMerakiProfiles: async (forceRefresh = false) => {
+      return await fetchMerakiChampionProfiles(forceRefresh);
+    },
+    getLiveMetaSourcesStatus: () => {
+      return getLiveMetaSourcesStatus();
+    },
+    refreshLiveMetaSources: async (forceRefresh = false) => {
+      await Promise.allSettled([
+        fetchMerakiChampionProfiles(forceRefresh),
+        fetchLiveDataDragonRuneIds(cachedLivePatch, forceRefresh),
+        opggClientInstancia.getLaneMetaChampions(forceRefresh).then(() => {
+          markOpGgSourceStatus('live', 'OP.GG MCP activo', cachedDisplayPatch);
+        }),
+      ]);
+      return getLiveMetaSourcesStatus();
     },
     getOpGgMatchup: async (params: {
       championId: number;
@@ -495,15 +549,19 @@ export function crearPuenteNativo() {
       try {
         const isMirrorOrMissing = !params.opponentId || params.opponentId <= 0 || params.opponentId === params.championId;
         if (params.viewMode === 'general' || isMirrorOrMissing) {
-          return await opggClientInstancia.getChampionAnalysis({
+          const res = await opggClientInstancia.getChampionAnalysis({
             championId: params.championId,
             role: params.role,
             elo: params.elo,
             patch: params.patch,
             forceRefresh: params.forceRefresh,
           });
+          markOpGgSourceStatus('live', 'Análisis y counters OP.GG en vivo', cachedDisplayPatch);
+          return res;
         }
-        return await opggClientInstancia.getLaneMatchupGuide(params as any);
+        const res = await opggClientInstancia.getLaneMatchupGuide(params as any);
+        markOpGgSourceStatus('live', 'Matchup OP.GG en vivo', cachedDisplayPatch);
+        return res;
       } catch {
         return genericInvoke(IPC_CHANNELS.OPGG_GET_MATCHUP, params);
       }

@@ -12,7 +12,7 @@ interface AboutModalProps {
 export const AboutModal: React.FC<AboutModalProps> = ({
   isOpen,
   onClose,
-  appVersion = 'v2.1.0',
+  appVersion = 'v2.2.0',
 }) => {
   if (!isOpen) return null;
 

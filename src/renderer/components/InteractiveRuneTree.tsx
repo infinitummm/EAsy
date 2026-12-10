@@ -228,7 +228,7 @@ export const InteractiveRuneTree: React.FC<InteractiveRuneTreeProps> = ({
     <div className="space-y-5 select-none">
       {/* Tarjetas Superiores de Elección de Runas (Todas las opciones hasta 4 con contraste P3R) */}
       {visibleRuneOptions.length > 0 && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
           {visibleRuneOptions.map((opt, idx) => {
             const isSelected = idx === selectedOptionIndex;
             const keystoneId = opt.primaryRuneIds?.[0] || opt.id || 8005;
@@ -240,7 +240,7 @@ export const InteractiveRuneTree: React.FC<InteractiveRuneTreeProps> = ({
                 key={`${opt.primaryPageId}-${keystoneId}-${idx}`}
                 type="button"
                 onClick={() => onSelectRuneOption(idx)}
-                className={`group relative flex items-center justify-between p-3.5 border-2 transition-all cursor-pointer text-left p3r-cut-tr overflow-hidden ${
+                className={`group relative flex items-center justify-between gap-2.5 p-3.5 border-2 transition-all cursor-pointer text-left p3r-cut-tr overflow-hidden ${
                   isSelected
                     ? 'bg-white text-[#020A1B] border-[#1CE8FF] p3r-shadow-blue'
                     : 'bg-[#030A1C] text-white border-[#184282] hover:border-[#1CE8FF] hover:bg-[#071633]'
@@ -254,7 +254,7 @@ export const InteractiveRuneTree: React.FC<InteractiveRuneTreeProps> = ({
                   />
                 )}
 
-                <div className="flex items-center space-x-3 min-w-0 pl-1">
+                <div className="flex items-center gap-3 min-w-0 flex-1 pl-1">
                   <div className="relative flex items-center shrink-0">
                     <div
                       className={`w-10 h-10 rounded-full flex items-center justify-center border-2 overflow-hidden shrink-0 ${
@@ -288,11 +288,12 @@ export const InteractiveRuneTree: React.FC<InteractiveRuneTreeProps> = ({
                       className={`text-xs font-black transition font-p3r-head truncate ${
                         isSelected ? 'text-[#072B7A]' : 'text-white group-hover:text-[#1CE8FF]'
                       }`}
+                      title={getRuneName(keystoneId)}
                     >
                       {getRuneName(keystoneId)}
                     </div>
                     <div
-                      className={`text-[10px] font-mono font-semibold ${
+                      className={`text-[10px] font-mono font-semibold truncate ${
                         isSelected ? 'text-[#1E3A8A]' : 'text-[#7E9BB8]'
                       }`}
                     >
@@ -301,7 +302,7 @@ export const InteractiveRuneTree: React.FC<InteractiveRuneTreeProps> = ({
                   </div>
                 </div>
 
-                <div className="text-right shrink-0 ml-2">
+                <div className="text-right shrink-0 whitespace-nowrap">
                   <span
                     className={`text-sm font-black font-mono block ${
                       isSelected
@@ -331,7 +332,7 @@ export const InteractiveRuneTree: React.FC<InteractiveRuneTreeProps> = ({
         </div>
       )}
 
-      {/* Árbol Completo de Runas: Primaria (Izquierda) y Secundaria + Fragmentos (Derecha) */}
+      {/* Árbol Completo de Runas: Primaria y Secundaria + Fragmentos */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 bg-[#030A1C] border-2 border-[#184282] p-5 p3r-cut-tr p3r-shadow-hard">
         {/* COLUMNA IZQUIERDA: RAMA PRIMARIA */}
         <div className="bg-[#051028] border border-[#184282] p-5 flex flex-col justify-between space-y-5">
@@ -591,8 +592,8 @@ export const InteractiveRuneTree: React.FC<InteractiveRuneTreeProps> = ({
                 const selectedShardId = statShards[rowIdx] || row[0].id;
                 const activeShard = row.find((s) => s.id === selectedShardId) || row[0];
                 return (
-                  <div key={rowIdx} className="flex items-center justify-between gap-2.5">
-                    <span className="w-[70px] shrink-0 text-[9px] font-black uppercase tracking-wider text-[#7E9BB8] font-mono">
+                  <div key={rowIdx} className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5">
+                    <span className="w-[68px] shrink-0 text-[9px] font-black uppercase tracking-wider text-[#7E9BB8] font-mono">
                       {SHARD_ROW_LABELS[rowIdx]}
                     </span>
 
@@ -626,7 +627,7 @@ export const InteractiveRuneTree: React.FC<InteractiveRuneTreeProps> = ({
                     </div>
 
                     <span
-                      className="px-2 py-0.5 bg-[#081936] border border-[#FFE277]/45 text-[#FFE277] text-[10px] font-mono font-bold truncate min-w-0 text-right"
+                      className="px-2.5 py-0.5 bg-[#081936] border border-[#FFE277]/45 text-[#FFE277] text-[10px] font-mono font-bold whitespace-nowrap shrink-0 text-right"
                       title={activeShard.name}
                     >
                       {activeShard.shortLabel}

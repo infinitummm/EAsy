@@ -649,7 +649,12 @@ export const MatchupView: React.FC<MatchupViewProps> = ({
   return (
     <div className="space-y-6 select-none">
       {/* Cabecera y Parámetros Estilo Persona 3 Reload */}
-      <div className="bg-[#061430] border-2 border-[#184282] p-6 p3r-bevel p3r-shadow-hard relative">
+      <div className="p-6 relative z-30">
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 bg-[#061430] border-2 border-[#184282] p3r-bevel p3r-shadow-hard pointer-events-none"
+        />
+        <div className="relative z-10">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
             <div className="flex items-center space-x-2 mb-2">
@@ -830,7 +835,7 @@ export const MatchupView: React.FC<MatchupViewProps> = ({
         )}
 
         {/* Selector de Parámetros */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-5 pt-4 border-t-2 border-[#16335F]">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-5 pt-4 border-t-2 border-[#16335F] relative z-30">
           <div>
             <ChampionSelectInput
               label={isManualChampion ? "Mi Campeón (Manual)" : "Mi Campeón (Detectado)"}
@@ -979,6 +984,7 @@ export const MatchupView: React.FC<MatchupViewProps> = ({
             )}
           </div>
         )}
+        </div>
       </div>
 
       {error && (
@@ -1357,10 +1363,9 @@ export const MatchupView: React.FC<MatchupViewProps> = ({
               </div>
             </div>
 
-            {/* GRID ESPACIOSO DE 2 COLUMNAS: ÁRBOL DE RUNAS (7 cols) + OBJETOS/HECHIZOS (5 cols) */}
-            <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-              {/* COLUMNA IZQUIERDA (7 cols): Árbol Visual e Interactivo de Runas */}
-              <div className="xl:col-span-7">
+            {/* ÁRBOL DE RUNAS A ANCHO COMPLETO (col-span-12) SOBRE BUILDVISUALIZER (col-span-12) */}
+            <div className="grid grid-cols-12 gap-6 items-start">
+              <div className="col-span-12">
                 <InteractiveRuneTree
                   primaryStyleId={
                     customRunes?.primaryStyleId ??
@@ -1416,8 +1421,7 @@ export const MatchupView: React.FC<MatchupViewProps> = ({
                 />
               </div>
 
-              {/* COLUMNA DERECHA (5 cols): Hechizos, Objetos Vinculados a la Runa */}
-              <div className="xl:col-span-5">
+              <div className="col-span-12">
                 <BuildVisualizer
                   build={
                     recommendation.buildRecommendation || {
@@ -1605,7 +1609,7 @@ export const MatchupView: React.FC<MatchupViewProps> = ({
           </div>
         </div>
       ) : (
-        <div className="text-center py-12 bg-[#0D192D] border border-[#1E355B] rounded-xl shadow-md">
+        <div className="relative z-0 text-center py-12 bg-[#0D192D] border border-[#1E355B] rounded-xl shadow-md">
           <svg className="w-12 h-12 text-[#64748B] mx-auto mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
           </svg>

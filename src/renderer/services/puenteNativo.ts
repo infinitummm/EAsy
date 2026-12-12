@@ -225,10 +225,30 @@ export function crearPuenteNativo() {
         try {
           return await invoke('app_get_version');
         } catch {
-          return '2.2.1';
+          return '2.2.2';
         }
       }
-      return '2.2.1';
+      return '2.2.2';
+    },
+
+    checkForUpdates: async () => {
+      if (esEntornoTauri()) {
+        try {
+          return await invoke('app_check_update');
+        } catch {
+          return { available: false, currentVersion: '2.2.2', latestVersion: '2.2.2' };
+        }
+      }
+      return { available: false, currentVersion: '2.2.2', latestVersion: '2.2.2' };
+    },
+
+    installUpdate: async (downloadUrl?: string, assetName?: string) => {
+      if (esEntornoTauri() && downloadUrl && assetName) {
+        return await invoke('app_install_update', {
+          payload: { downloadUrl, assetName },
+        });
+      }
+      return null;
     },
 
     getSettings: (): Promise<AppSettings> => genericInvoke(IPC_CHANNELS.SETTINGS_GET),

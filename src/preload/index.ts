@@ -115,7 +115,8 @@ export const api = {
 
   // AutoUpdater
   checkForUpdates: () => ipcRenderer.invoke('app:check-for-updates'),
-  installUpdate: () => ipcRenderer.invoke('app:install-update'),
+  installUpdate: (downloadUrl?: string, assetName?: string) =>
+    ipcRenderer.invoke('app:install-update', { downloadUrl, assetName }),
   getAppVersion: (): Promise<string> => ipcRenderer.invoke('app:get-version'),
   onUpdateAvailable: (cb: (info: { version: string; releaseDate?: string }) => void) => {
     const sub = (_: any, data: any) => cb(data);

@@ -14,8 +14,9 @@ use crate::modos::{
 };
 use crate::overlay::{GestorOverlay, OverlayState};
 use crate::servicios::{
-    aplicar_build, aplicar_pagina_runas, limpiar_activos_app, AutoAcceptService, ChampSelectService,
-    GestorAjustes, RunePage,
+    aplicar_build, aplicar_pagina_runas, descargar_e_instalar_actualizacion, limpiar_activos_app,
+    verificar_actualizacion, AutoAcceptService, ChampSelectService, GestorAjustes,
+    InfoActualizacion, RunePage,
 };
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -176,6 +177,31 @@ async fn obtener_catalogo_campeones_ddragon(
 #[tauri::command]
 pub fn app_get_version() -> Result<String, String> {
     Ok(env!("CARGO_PKG_VERSION").to_string())
+}
+
+#[tauri::command]
+pub async fn app_check_update(estado: State<'_, EstadoApp>) -> Result<InfoActualizacion, String> {
+    verificar_actualizacion(&estado.http_client).await
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ParametrosInstalarActualizacion {
+    pub download_url: String,
+    pub asset_name: String,
+}
+
+#[tauri::command]
+pub async fn app_install_update(
+    payload: ParametrosInstalarActualizacion,
+    estado: State<'_, EstadoApp>,
+) -> Result<String, String> {
+    descargar_e_instalar_actualizacion(
+        &estado.http_client,
+        &payload.download_url,
+        &payload.asset_name,
+    )
+    .await
 }
 
 #[tauri::command]

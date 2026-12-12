@@ -44,3 +44,8 @@ itero-diagnostic-*.json
 Thumbs.db
 scratch/
 *.traineddata
+
+# Artefactos locales
+*.bak
+Rose-main.zip
+src-tauri/resources/

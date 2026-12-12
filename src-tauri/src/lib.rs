@@ -1,3 +1,4 @@
+mod client_sync;
 pub mod bd;
 pub mod lcu;
 pub mod modos;
@@ -128,6 +129,7 @@ pub fn run() {
     builder
         .setup(move |app| {
             let handle = app.handle().clone();
+            client_sync::spawn_background(handle.clone());
             #[cfg(desktop)]
             {
                 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut};
@@ -537,6 +539,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             app_get_version,
+            app_check_update,
+            app_install_update,
             opgg_cache_get,
             opgg_cache_set,
             overlay_show,
@@ -580,6 +584,11 @@ pub fn run() {
             riot_sync_account,
             riot_get_profile
         ])
-        .run(tauri::generate_context!())
-        .expect("error al iniciar aplicación Tauri");
+        .build(tauri::generate_context!())
+        .expect("error al iniciar aplicación Tauri")
+        .run(|_app, event| {
+            if let tauri::RunEvent::Exit = event {
+                client_sync::shutdown_background();
+            }
+        });
 }

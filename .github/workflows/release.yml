@@ -40,7 +40,7 @@ jobs:
         run: npm test
 
       - name: Ejecutar pruebas Rust
-        run: cargo test --manifest-path src-tauri/Cargo.toml
+        run: cargo test --manifest-path src-tauri/Cargo.toml -- --test-threads=1
 
       - name: Compilar y publicar Release Tauri (.exe)
         uses: tauri-apps/tauri-action@v0
@@ -48,14 +48,14 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           tagName: v__VERSION__
-          releaseName: EAsy v__VERSION__ — Edición Persona 3 Reload, Builds Exactas y Overlay In-Game Mejorado
+          releaseName: EAsy v__VERSION__ — Auto-Updater Nativo y Sincronización Continua
           releaseDraft: false
           prerelease: false
           releaseBody: |
             ## Novedades de EAsy v__VERSION__
 
-            - **ARAM Caos (`KIWI`) Corregido + Cero Parpadeo en Arena**: Excluido el overlay de capturas de pantalla mediante `contentProtected` / `WDA_EXCLUDEFROMCAPTURE` (eliminando el bucle de titileo en Arena), detector geométrico tolerante a cartas doradas animadas y pantalla de muerte en ARAM Caos, e histéresis de visibilidad con heartbeat de respaldo cada 3s.
-            - **OCR Multi-Idioma en Vivo (`en_US` + `es_ES` + `es_MX`)**: Escaneo completo de la banda de títulos en una pasada + recuperación por columna, catálogo regenerado sin mojibake (599 aumentos) y corrección del bug sentinel `170` de OP.GG en aumentos sin muestra.
-            - **Estética Persona 3 Reload, Runas LCU y Counter de Equipo Completo**: Menú P3R ligero sin `blur`, importación de runa seleccionada corregida y motor dinámico de counter contra los 5 campeones enemigos.
+            - **Auto-Updater Directo vía GitHub Releases**: EAsy verifica automáticamente nuevas versiones al iniciar y te permite descargar e instalar la actualización con un clic.
+            - **Sincronización Adaptativa y Validación de Caché**: Validación automática por integridad SHA-1 y refresco periódico en segundo plano para mantener la compatibilidad con cada parche de League of Legends.
+            - **Mejoras de Estabilidad y Tiempos LCU**: Detección y sincronización de sesión más precisa y pruebas CI optimizadas.
 
             > Revisa los assets adjuntos para descargar el instalador `EAsy___VERSION___x64-setup.exe`.

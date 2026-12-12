@@ -36,7 +36,7 @@ export const P3rMoonHud: React.FC<P3rMoonHudProps> = React.memo(({
 
   const isConnected = lcuState === 'connected';
   const isInDraft = gameflow === 'ChampSelect' || gameflow === 'ReadyCheck';
-  const phaseTag = gameflow === 'None' ? 'DARK HOUR' : formatGameflowPhase(gameflow).toUpperCase();
+  const phaseTag = gameflow === 'None' ? 'EN ESPERA' : formatGameflowPhase(gameflow).toUpperCase();
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 mb-5 pb-3.5 border-b-2 border-[#1C54C7]/60 select-none">

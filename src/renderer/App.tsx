@@ -100,7 +100,7 @@ export function App() {
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_APP_SETTINGS);
   const [autoAcceptEnabled, setAutoAcceptEnabled] = useState(false);
   const [autoAcceptDelay, setAutoAcceptDelay] = useState(2);
-  const [appVersion, setAppVersion] = useState('v2.2.3');
+  const [appVersion, setAppVersion] = useState('v2.2.4');
   const [patchVersion, setPatchVersion] = useState('16.24.1');
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [showAbout, setShowAbout] = useState(false);
@@ -146,7 +146,7 @@ export function App() {
         api.getLcuState(),
         api.getSettings(),
         api.getAutoAcceptStatus?.() ?? Promise.resolve(null),
-        api.getAppVersion?.() ?? Promise.resolve('2.2.3'),
+        api.getAppVersion?.() ?? Promise.resolve('2.2.4'),
         api.getPatchVersion?.() ?? Promise.resolve('16.24.1'),
       ]);
 

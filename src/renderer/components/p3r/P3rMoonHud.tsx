@@ -8,6 +8,11 @@ interface P3rMoonHudProps {
   displayPatch: string;
   autoAcceptEnabled: boolean;
   onToggleAutoAccept: () => void;
+  updateAvailable?: boolean;
+  updateVersion?: string;
+  updating?: boolean;
+  updateError?: string | null;
+  onInstallUpdate?: () => void;
 }
 
 const WEEKDAYS_ES = ['DOM', 'LUN', 'MAR', 'MIÉ', 'JUE', 'VIE', 'SÁB'];
@@ -18,6 +23,11 @@ export const P3rMoonHud: React.FC<P3rMoonHudProps> = React.memo(({
   displayPatch,
   autoAcceptEnabled,
   onToggleAutoAccept,
+  updateAvailable = false,
+  updateVersion,
+  updating = false,
+  updateError = null,
+  onInstallUpdate,
 }) => {
   const now = new Date();
   const month = String(now.getMonth() + 1).padStart(2, '0');
@@ -105,8 +115,8 @@ export const P3rMoonHud: React.FC<P3rMoonHudProps> = React.memo(({
         </div>
       </div>
 
-      {/* Derecha: Parche en vivo + Botón Auto-Accept 1-clic */}
-      <div className="flex items-center space-x-2.5">
+      {/* Derecha: Parche en vivo + Botón Auto-Accept 1-clic + Botón Actualizar */}
+      <div className="flex flex-wrap items-center justify-end gap-2.5">
         <div className="bg-[#060911] border border-[#1CE8FF]/80 px-3 py-1.5 transform -skew-x-[10deg] text-[11px] font-mono font-black text-[#1CE8FF] shadow-[3px_3px_0px_#0B4CD6]">
           <span className="transform skew-x-[10deg] inline-flex items-center space-x-1.5">
             <span className="w-1.5 h-1.5 bg-[#FFE277] transform rotate-45 inline-block" />
@@ -133,6 +143,31 @@ export const P3rMoonHud: React.FC<P3rMoonHudProps> = React.memo(({
             <span>AUTO-ACCEPT: {autoAcceptEnabled ? 'ON' : 'OFF'}</span>
           </span>
         </button>
+
+        {updateAvailable && (
+          <button
+            type="button"
+            disabled={updating}
+            onClick={onInstallUpdate}
+            title={
+              updateError
+                ? `Error: ${updateError} — Click para reintentar`
+                : `Descargar e instalar EAsy${updateVersion ? ` v${updateVersion}` : ''}`
+            }
+            className="px-3.5 py-1.5 border border-[#1CE8FF] hover:border-white border-l-4 border-l-[#FF1E56] bg-[#1CE8FF] hover:bg-white text-[#031233] text-[11px] font-black uppercase tracking-wider transform -skew-x-[10deg] transition-colors cursor-pointer font-p3r-head shadow-[3px_3px_0px_#020818] disabled:opacity-60 disabled:cursor-wait"
+          >
+            <span className="transform skew-x-[10deg] inline-flex items-center space-x-1.5">
+              <span className="w-2 h-2 bg-[#FF1E56] transform rotate-45 animate-pulse inline-block" />
+              <span>
+                {updating
+                  ? 'DESCARGANDO...'
+                  : updateVersion
+                    ? `CLICK PARA ACTUALIZAR (v${updateVersion})`
+                    : 'CLICK PARA ACTUALIZAR'}
+              </span>
+            </span>
+          </button>
+        )}
       </div>
     </div>
   );

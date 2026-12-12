@@ -47,7 +47,7 @@ fn manifest_state() -> Arc<RwLock<CachedManifest>> {
 fn http_client() -> &'static Client {
     HTTP_CLIENT.get_or_init(|| {
         Client::builder()
-            .user_agent("EAsy/2.2.2")
+            .user_agent("EAsy/2.2.3")
             .timeout(Duration::from_secs(20))
             .pool_max_idle_per_host(2)
             .build()

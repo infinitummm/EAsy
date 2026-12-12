@@ -100,7 +100,7 @@ export function App() {
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_APP_SETTINGS);
   const [autoAcceptEnabled, setAutoAcceptEnabled] = useState(false);
   const [autoAcceptDelay, setAutoAcceptDelay] = useState(2);
-  const [appVersion, setAppVersion] = useState('v2.2.2');
+  const [appVersion, setAppVersion] = useState('v2.2.3');
   const [patchVersion, setPatchVersion] = useState('16.24.1');
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [showAbout, setShowAbout] = useState(false);
@@ -112,6 +112,7 @@ export function App() {
     assetName?: string;
   } | null>(null);
   const [updating, setUpdating] = useState(false);
+  const [updateError, setUpdateError] = useState<string | null>(null);
 
   const displayPatch = formatDisplayPatch(patchVersion);
 
@@ -145,7 +146,7 @@ export function App() {
         api.getLcuState(),
         api.getSettings(),
         api.getAutoAcceptStatus?.() ?? Promise.resolve(null),
-        api.getAppVersion?.() ?? Promise.resolve('2.2.1'),
+        api.getAppVersion?.() ?? Promise.resolve('2.2.3'),
         api.getPatchVersion?.() ?? Promise.resolve('16.24.1'),
       ]);
 
@@ -174,21 +175,6 @@ export function App() {
       // Sincronización no bloqueante de Data Dragon y catálogo
       api.getClientVersion?.().catch(() => {});
       api.getChampionCatalog?.().catch(() => {});
-
-      setTimeout(() => {
-        api.checkForUpdates?.()
-          .then((res: any) => {
-            if (res?.available && res?.downloadUrl && res?.assetName) {
-              setUpdateInfo({
-                available: true,
-                latestVersion: String(res.latestVersion || ''),
-                downloadUrl: String(res.downloadUrl),
-                assetName: String(res.assetName),
-              });
-            }
-          })
-          .catch(() => {});
-      }, 3000);
 
       const seenOnboarding = localStorage.getItem('easy_onboarding_seen');
       if (!seenOnboarding) {
@@ -259,6 +245,49 @@ export function App() {
       if (typeof unsubAction === 'function') unsubAction();
     };
   }, [fetchInitialData, applyLcuInfo]);
+
+  const checkForUpdates = useCallback(async () => {
+    try {
+      const res: any = await window.api?.checkForUpdates?.();
+      if (res?.available && res?.downloadUrl && res?.assetName) {
+        setUpdateInfo({
+          available: true,
+          latestVersion: String(res.latestVersion || ''),
+          downloadUrl: String(res.downloadUrl),
+          assetName: String(res.assetName),
+        });
+      }
+    } catch {
+      // Silencioso: no bloquear la UI si no hay red
+    }
+  }, []);
+
+  const handleInstallUpdate = useCallback(async () => {
+    if (!updateInfo?.downloadUrl || !updateInfo?.assetName || updating) return;
+    setUpdating(true);
+    setUpdateError(null);
+    try {
+      await window.api?.installUpdate?.(updateInfo.downloadUrl, updateInfo.assetName);
+    } catch (err: any) {
+      setUpdateError(String(err?.message || err || 'Error descargando actualización'));
+      setUpdating(false);
+    }
+  }, [updateInfo, updating]);
+
+  useEffect(() => {
+    const initialTimer = setTimeout(() => {
+      checkForUpdates();
+    }, 3000);
+    const periodicTimer = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      checkForUpdates();
+    }, 30 * 60 * 1000);
+
+    return () => {
+      clearTimeout(initialTimer);
+      clearInterval(periodicTimer);
+    };
+  }, [checkForUpdates]);
 
   useEffect(() => {
     if (!toast) return;
@@ -549,6 +578,11 @@ export function App() {
               displayPatch={displayPatch}
               autoAcceptEnabled={autoAcceptEnabled}
               onToggleAutoAccept={handleToggleAutoAccept}
+              updateAvailable={Boolean(updateInfo?.available && updateInfo?.downloadUrl && updateInfo?.assetName)}
+              updateVersion={updateInfo?.latestVersion}
+              updating={updating}
+              updateError={updateError}
+              onInstallUpdate={handleInstallUpdate}
             />
 
             <Suspense fallback={renderFallback()}>
@@ -622,48 +656,6 @@ export function App() {
             onClick={() => setToast(null)}
             className="text-[#072B7A] hover:text-[#FF1E56] p-1 cursor-pointer"
             aria-label="Cerrar notificación"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-      )}
-
-      {/* Banner discreto de actualización disponible */}
-      {updateInfo?.available && updateInfo.downloadUrl && (
-        <div className="fixed bottom-5 left-5 z-50 bg-[#031233] text-white border-2 border-[#1CE8FF] p3r-bevel shadow-[5px_5px_0px_#072B7A] px-4 py-3 flex items-center space-x-3 max-w-sm">
-          <Zap className="w-5 h-5 text-[#1CE8FF] shrink-0" />
-          <div className="text-xs flex-1">
-            <div className="font-p3r font-black uppercase tracking-wider text-[#1CE8FF]">
-              EAsy v{updateInfo.latestVersion} disponible
-            </div>
-            <div className="text-white/80 font-mono">
-              Nueva versión lista para instalar
-            </div>
-          </div>
-          <button
-            type="button"
-            disabled={updating}
-            onClick={async () => {
-              if (!updateInfo.downloadUrl || !updateInfo.assetName) return;
-              setUpdating(true);
-              try {
-                await window.api?.installUpdate?.(
-                  updateInfo.downloadUrl,
-                  updateInfo.assetName
-                );
-              } catch {
-                setUpdating(false);
-              }
-            }}
-            className="bg-[#1CE8FF] hover:bg-white text-[#031233] font-p3r font-black text-xs px-3 py-1.5 uppercase tracking-wider cursor-pointer disabled:opacity-60"
-          >
-            {updating ? 'Bajando...' : 'ACTUALIZAR'}
-          </button>
-          <button
-            type="button"
-            onClick={() => setUpdateInfo(null)}
-            className="text-white/60 hover:text-[#FF1E56] p-1 cursor-pointer"
-            aria-label="Cerrar aviso de actualización"
           >
             <X className="w-4 h-4" />
           </button>

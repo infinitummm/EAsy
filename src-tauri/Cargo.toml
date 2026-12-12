@@ -1,6 +1,6 @@
 [package]
 name = "easy-app"
-version = "2.2.2"
+version = "2.2.3"
 description = "EAsy - Asistente de League of Legends"
 edition = "2021"
 

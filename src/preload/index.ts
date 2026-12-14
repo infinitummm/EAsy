@@ -118,6 +118,25 @@ export const api = {
   installUpdate: (downloadUrl?: string, assetName?: string) =>
     ipcRenderer.invoke('app:install-update', { downloadUrl, assetName }),
   getAppVersion: (): Promise<string> => ipcRenderer.invoke('app:get-version'),
+
+  // Teamfight Tactics (TFT)
+  getTftState: (): Promise<any> => ipcRenderer.invoke('tft:get-state'),
+  getTftMetaComps: (forceRefresh?: boolean): Promise<any> =>
+    ipcRenderer.invoke('tft:get-meta-comps', { forceRefresh: Boolean(forceRefresh) }),
+  setTftOverlayVisible: (visible?: boolean): Promise<{ visible: boolean }> =>
+    ipcRenderer.invoke('tft:set-overlay-visible', visible === undefined ? undefined : { visible }),
+  setTftOverlayLayout: (params: {
+    collapsed?: boolean;
+    clickThrough?: boolean;
+    dockSide?: 'left' | 'right';
+  }): Promise<any> => ipcRenderer.invoke('tft:set-overlay-layout', params),
+  setTftPinnedDeck: (deckId: string | null): Promise<any> =>
+    ipcRenderer.invoke('tft:set-pinned-deck', { deckId }),
+  onTftStateChanged: (cb: (state: any) => void) => {
+    const sub = (_: any, data: any) => cb(data);
+    ipcRenderer.on('tft:state-changed', sub);
+    return () => ipcRenderer.removeListener('tft:state-changed', sub);
+  },
   onUpdateAvailable: (cb: (info: { version: string; releaseDate?: string }) => void) => {
     const sub = (_: any, data: any) => cb(data);
     ipcRenderer.on('app:update-available', sub);

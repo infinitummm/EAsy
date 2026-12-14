@@ -20,8 +20,11 @@ import type {
   OverlayState,
   DatosModoCampeon,
   GeminiMatchupRecommendation,
+  TftClientState,
+  TftMetaResponse,
 } from '../../shared/types';
 import { DEFAULT_APP_SETTINGS } from '../../shared/constants';
+import { DEFAULT_TFT_CLIENT_STATE } from '../../shared/tftMeta';
 import { formatDisplayPatch } from '../../shared/patchUtils';
 import { OpGgClient } from '../../main/opgg/OpGgClient';
 import { getChampionName, getChampionById, ALL_CHAMPIONS, registrarCampeones } from '../../shared/champions';
@@ -225,10 +228,10 @@ export function crearPuenteNativo() {
         try {
           return await invoke('app_get_version');
         } catch {
-          return '2.2.2';
+          return '2.3.0';
         }
       }
-      return '2.2.2';
+      return '2.3.0';
     },
 
     checkForUpdates: async () => {
@@ -236,10 +239,10 @@ export function crearPuenteNativo() {
         try {
           return await invoke('app_check_update');
         } catch {
-          return { available: false, currentVersion: '2.2.2', latestVersion: '2.2.2' };
+          return { available: false, currentVersion: '2.3.0', latestVersion: '2.3.0' };
         }
       }
-      return { available: false, currentVersion: '2.2.2', latestVersion: '2.2.2' };
+      return { available: false, currentVersion: '2.3.0', latestVersion: '2.3.0' };
     },
 
     installUpdate: async (downloadUrl?: string, assetName?: string) => {
@@ -627,6 +630,25 @@ export function crearPuenteNativo() {
     reanalyzeScreenAugments: (): Promise<boolean> => genericInvoke('overlay:reanalyze'),
     onOverlayStateChanged: (cb: (state: OverlayState) => void) =>
       on(IPC_CHANNELS.OVERLAY_STATE_CHANGED, cb),
+
+    // Teamfight Tactics (TFT) - Cliente Independiente + Meta + Overlay Acoplado
+    getTftState: (): Promise<TftClientState> => genericInvoke(IPC_CHANNELS.TFT_GET_STATE),
+    getTftMetaComps: (forceRefresh = false): Promise<TftMetaResponse> =>
+      genericInvoke(IPC_CHANNELS.TFT_GET_META_COMPS, { forceRefresh }),
+    setTftOverlayVisible: (visible?: boolean): Promise<{ visible: boolean }> =>
+      genericInvoke(
+        IPC_CHANNELS.TFT_SET_OVERLAY_VISIBLE,
+        visible === undefined ? undefined : { visible }
+      ),
+    setTftOverlayLayout: (params: {
+      collapsed?: boolean;
+      clickThrough?: boolean;
+      dockSide?: 'left' | 'right';
+    }): Promise<TftClientState> => genericInvoke(IPC_CHANNELS.TFT_SET_OVERLAY_LAYOUT, params),
+    setTftPinnedDeck: (deckId: string | null): Promise<TftClientState> =>
+      genericInvoke(IPC_CHANNELS.TFT_SET_PINNED_DECK, { deckId }),
+    onTftStateChanged: (cb: (state: TftClientState) => void) =>
+      on(IPC_CHANNELS.TFT_STATE_CHANGED, cb),
   };
 
   return api;
@@ -772,6 +794,30 @@ function fallbackMock(channel: string, args: any[]): any {
   }
   if (channel === IPC_CHANNELS.LCU_GET_CHAMP_SELECT_SESSION) {
     return Promise.resolve(null);
+  }
+  if (channel === IPC_CHANNELS.TFT_GET_STATE) {
+    return Promise.resolve({ ...DEFAULT_TFT_CLIENT_STATE });
+  }
+  if (channel === IPC_CHANNELS.TFT_SET_OVERLAY_VISIBLE) {
+    return Promise.resolve({ visible: Boolean(args[0]?.visible ?? true) });
+  }
+  if (channel === IPC_CHANNELS.TFT_SET_OVERLAY_LAYOUT || channel === IPC_CHANNELS.TFT_SET_PINNED_DECK) {
+    return Promise.resolve({
+      ...DEFAULT_TFT_CLIENT_STATE,
+      ...(args[0]?.collapsed !== undefined ? { overlayCollapsed: Boolean(args[0].collapsed) } : {}),
+      ...(args[0]?.clickThrough !== undefined ? { overlayClickThrough: Boolean(args[0].clickThrough) } : {}),
+      ...(args[0]?.deckId !== undefined ? { pinnedDeckId: args[0].deckId } : {}),
+    });
+  }
+  if (channel === IPC_CHANNELS.TFT_GET_META_COMPS) {
+    return Promise.resolve({
+      setNumber: 19,
+      patch: '19.1c',
+      ddragonVersion: cachedLivePatch,
+      source: 'web_preview',
+      updatedAt: Date.now(),
+      decks: [],
+    } satisfies TftMetaResponse);
   }
   return Promise.resolve({ success: true });
 }

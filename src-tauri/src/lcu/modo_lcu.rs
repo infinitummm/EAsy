@@ -16,6 +16,7 @@ use serde_json::Value;
 pub fn detectar_modo_por_cola(id_cola: Option<i64>) -> Option<String> {
     let id = id_cola?;
     match id {
+        1090 | 1100 | 1110 | 1130 | 1160 | 1210 | 1220 | 6100 => Some("tft".to_string()),
         2400 => Some("aram_mayhem".to_string()),
         1700 | 1710 | 1750 => Some("arena".to_string()),
         450 => Some("aram".to_string()),
@@ -50,6 +51,9 @@ pub fn detectar_modo_por_sesion(sesion: &Value) -> Option<String> {
         .unwrap_or("")
         .to_lowercase();
 
+    if desc_queue.contains("teamfight") || desc_queue.contains("tft") {
+        return Some("tft".to_string());
+    }
     if desc_queue.contains("arena") || desc_queue.contains("cherry") {
         return Some("arena".to_string());
     }
@@ -77,6 +81,9 @@ pub fn detectar_modo_por_sesion(sesion: &Value) -> Option<String> {
         .or_else(|| sesion.pointer("/gameData/queue/mapId").and_then(|v| v.as_i64()))
         .unwrap_or(0);
 
+    if modo_texto == "TFT" || map_id == 22 {
+        return Some("tft".to_string());
+    }
     if modo_texto == "CHERRY" || map_id == 30 {
         return Some("arena".to_string());
     }
@@ -153,6 +160,9 @@ pub async fn detectar_modo_en_lcu(cliente: &ClienteLcu) -> Option<String> {
                 .unwrap_or("")
                 .to_uppercase();
 
+            if desc_lobby == "TFT" {
+                return Some("tft".to_string());
+            }
             if desc_lobby == "CHERRY" {
                 return Some("arena".to_string());
             }
@@ -191,6 +201,10 @@ mod tests {
 
     #[test]
     fn test_detectar_modo_por_cola_oficiales() {
+        assert_eq!(detectar_modo_por_cola(Some(1090)), Some("tft".to_string()));
+        assert_eq!(detectar_modo_por_cola(Some(1100)), Some("tft".to_string()));
+        assert_eq!(detectar_modo_por_cola(Some(1130)), Some("tft".to_string()));
+        assert_eq!(detectar_modo_por_cola(Some(1160)), Some("tft".to_string()));
         assert_eq!(detectar_modo_por_cola(Some(2400)), Some("aram_mayhem".to_string()));
         assert_eq!(detectar_modo_por_cola(Some(1700)), Some("arena".to_string()));
         assert_eq!(detectar_modo_por_cola(Some(1710)), Some("arena".to_string()));

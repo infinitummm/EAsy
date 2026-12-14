@@ -18,6 +18,7 @@ use crate::servicios::{
     verificar_actualizacion, AutoAcceptService, ChampSelectService, GestorAjustes,
     InfoActualizacion, RunePage,
 };
+use crate::tft::{TftAugmentEntry, TftClientState, TftMetaResponse, TftService};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -35,6 +36,7 @@ pub struct EstadoApp {
     pub gestor_ajustes: Arc<GestorAjustes>,
     pub auto_accept: Arc<AutoAcceptService>,
     pub champ_select: Arc<ChampSelectService>,
+    pub tft_service: Arc<TftService>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -1591,4 +1593,108 @@ pub fn riot_get_profile(
         }
     }
     Ok(serde_json::json!({ "account": null, "matches": [] }))
+}
+
+// ==========================================
+// Comandos de Teamfight Tactics (TFT)
+// ==========================================
+
+#[tauri::command]
+pub async fn tft_get_state(estado: State<'_, EstadoApp>) -> Result<TftClientState, String> {
+    Ok(estado.tft_service.obtener_estado().await)
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ParametrosMetaTft {
+    pub force_refresh: Option<bool>,
+}
+
+#[tauri::command]
+pub async fn tft_get_meta_comps(
+    payload: Option<ParametrosMetaTft>,
+    estado: State<'_, EstadoApp>,
+) -> Result<TftMetaResponse, String> {
+    let forzar = payload.and_then(|p| p.force_refresh).unwrap_or(false);
+    estado.tft_service.obtener_meta(forzar).await
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ParametrosOverlayTftVisible {
+    pub visible: bool,
+}
+
+#[tauri::command]
+pub async fn tft_set_overlay_visible(
+    payload: Option<ParametrosOverlayTftVisible>,
+    estado: State<'_, EstadoApp>,
+) -> Result<serde_json::Value, String> {
+    let visible = match payload {
+        Some(p) => {
+            if p.visible {
+                estado.tft_service.mostrar_overlay_tft().await;
+                true
+            } else {
+                estado.tft_service.ocultar_overlay_tft().await;
+                false
+            }
+        }
+        None => estado.tft_service.alternar_overlay_tft().await,
+    };
+    Ok(serde_json::json!({ "visible": visible }))
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ParametrosOverlayTftLayout {
+    pub collapsed: Option<bool>,
+    pub click_through: Option<bool>,
+    pub dock_side: Option<String>,
+}
+
+#[tauri::command]
+pub async fn tft_set_overlay_layout(
+    payload: Option<ParametrosOverlayTftLayout>,
+    estado: State<'_, EstadoApp>,
+) -> Result<TftClientState, String> {
+    if let Some(p) = payload {
+        let ov = estado.gestor_overlay.obtener_estado();
+        let collapsed = p.collapsed.unwrap_or(ov.tft_collapsed);
+        let click_through = p.click_through.unwrap_or(ov.tft_click_through);
+        if let Some(side) = p.dock_side {
+            let rect = estado.tft_service.obtener_rect_ventana_activa();
+            estado.gestor_overlay.set_tft_dock_side(rect, &side);
+        }
+        estado
+            .tft_service
+            .actualizar_layout_overlay(collapsed, click_through)
+            .await;
+    }
+    Ok(estado.tft_service.obtener_estado().await)
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ParametrosPinnedDeckTft {
+    pub deck_id: Option<String>,
+}
+
+#[tauri::command]
+pub async fn tft_set_pinned_deck(
+    payload: Option<ParametrosPinnedDeckTft>,
+    estado: State<'_, EstadoApp>,
+) -> Result<TftClientState, String> {
+    let deck_id = payload.and_then(|p| p.deck_id);
+    estado.tft_service.fijar_deck_overlay(deck_id).await;
+    Ok(estado.tft_service.obtener_estado().await)
+}
+
+#[tauri::command]
+pub async fn tft_get_augments_tierlist(
+    payload: Option<ParametrosMetaTft>,
+    estado: State<'_, EstadoApp>,
+) -> Result<Vec<TftAugmentEntry>, String> {
+    let forzar = payload.and_then(|p| p.force_refresh).unwrap_or(false);
+    estado.tft_service.obtener_aumentos_tft(forzar).await
 }

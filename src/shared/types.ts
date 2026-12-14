@@ -512,6 +512,7 @@ export interface AppSettings {
   preferredLocale?: string;
   overlayEnabled?: boolean;
   lowResourceMode?: boolean;
+  tftPreviewMode?: boolean;
 }
 
 // ==========================================
@@ -570,7 +571,7 @@ export interface AutoAcceptStatusInfo {
 // ==========================================
 // Modos de Juego Especiales (ARAM Caos, Arena) y Augments
 // ==========================================
-export type TipoModo = 'normal' | 'ranked' | 'aram' | 'aram_mayhem' | 'arena' | 'ARAM_MAYHEM' | 'ARENA';
+export type TipoModo = 'normal' | 'ranked' | 'aram' | 'aram_mayhem' | 'arena' | 'tft' | 'ARAM_MAYHEM' | 'ARENA';
 
 /**
  * Devuelve el nombre en español legible del modo de juego para la interfaz.
@@ -587,6 +588,8 @@ export function obtenerNombreModo(modo: TipoModo | null | undefined): string {
     case 'arena':
     case 'ARENA':
       return 'Arena';
+    case 'tft':
+      return 'Teamfight Tactics';
     case 'ranked':
       return 'Clasificatoria';
     default:
@@ -718,6 +721,94 @@ export interface OverlayState {
   bestCardIndex?: number | null;
   scanStatus?: string;
   isAnalyzing?: boolean;
+  tftCollapsed?: boolean;
+  tftClickThrough?: boolean;
+  tftDockSide?: 'left' | 'right';
+  tftPinnedDeckId?: string | null;
+  tftAugmentActive?: boolean;
+}
+
+// ==========================================
+// Teamfight Tactics (TFT) - Cliente Independiente & Meta en Vivo
+// ==========================================
+export type TftClientSource = 'standalone' | 'lcu' | 'none';
+export type TftClientPhase = 'Offline' | 'Lobby' | 'ReadyCheck' | 'InGame';
+
+export interface TftClientState {
+  detected: boolean;
+  source: TftClientSource;
+  phase: TftClientPhase;
+  queueId?: number | null;
+  autoAcceptEnabled: boolean;
+  lastAction: string;
+  lastActionTimestamp?: number | null;
+  overlayVisible: boolean;
+  overlayCollapsed: boolean;
+  overlayClickThrough: boolean;
+  pinnedDeckId?: string | null;
+}
+
+export interface TftDeckItem {
+  key: string;
+  name: string;
+  iconUrl: string;
+  composition: string[];
+}
+
+export interface TftDeckUnit {
+  key: string;
+  name: string;
+  cost: number;
+  starTier: number;
+  iconUrl: string;
+  items: TftDeckItem[];
+  cellX: number; // 1..7
+  cellY: number; // 1..4 (4 = frontline, 1 = backline)
+  isCore: boolean;
+  priority?: number | null;
+}
+
+export interface TftDeckTrait {
+  key: string;
+  name: string;
+  iconUrl: string;
+  style: number; // 0=inactive, 1=bronze, 2=silver, 3=gold, 4=prismatic
+  numUnits: number;
+}
+
+export interface TftStageBoard {
+  level: number;
+  units: TftDeckUnit[];
+  traits: TftDeckTrait[];
+}
+
+export interface TftMetaDeck {
+  id: string;
+  name: string;
+  tier: string;
+  opScore: number;
+  cost: number;
+  teamCode: string;
+  playstyle: string;
+  difficulty: number;
+  avgPlacement: number;
+  top4Rate: number;
+  winRate: number;
+  pickRate: number;
+  sampleSize: number;
+  units: TftDeckUnit[];
+  traits: TftDeckTrait[];
+  early?: TftStageBoard | null;
+  middle?: TftStageBoard | null;
+}
+
+export interface TftMetaResponse {
+  setNumber: number;
+  patch: string;
+  ddragonVersion: string;
+  source: string;
+  updatedAt: number;
+  decks: TftMetaDeck[];
 }
 
 // ==========================================

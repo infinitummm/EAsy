@@ -85,6 +85,15 @@ export const IPC_CHANNELS = {
   VISOR_MOSTRAR: 'visor:mostrar',
   VISOR_OCULTAR: 'visor:ocultar',
   RENDIMIENTO_ALERTA: 'rendimiento:alerta',
+
+  // Canales de Teamfight Tactics (Cliente Independiente + Overlay Compos)
+  TFT_GET_STATE: 'tft:get-state',
+  TFT_GET_META_COMPS: 'tft:get-meta-comps',
+  TFT_SET_OVERLAY_VISIBLE: 'tft:set-overlay-visible',
+  TFT_SET_OVERLAY_LAYOUT: 'tft:set-overlay-layout',
+  TFT_SET_PINNED_DECK: 'tft:set-pinned-deck',
+  TFT_STATE_CHANGED: 'tft:state-changed',
+  TFT_AUTO_ACCEPT_EVENT: 'tft:auto-accept-event',
 } as const;
 
 // ==========================================

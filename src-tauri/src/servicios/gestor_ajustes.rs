@@ -158,6 +158,8 @@ pub struct AppSettings {
     pub overlay_enabled: bool,
     #[serde(default)]
     pub low_resource_mode: bool,
+    #[serde(default)]
+    pub tft_preview_mode: bool,
 }
 
 impl Default for AppSettings {
@@ -168,6 +170,7 @@ impl Default for AppSettings {
             league_installation_path: None,
             overlay_enabled: true,
             low_resource_mode: false,
+            tft_preview_mode: false,
         }
     }
 }
@@ -214,7 +217,8 @@ impl GestorAjustes {
             "onboardingCompleted": true,
             "preferredLocale": "es_MX",
             "overlayEnabled": true,
-            "lowResourceMode": false
+            "lowResourceMode": false,
+            "tftPreviewMode": false
         });
 
         if let Ok(Some(s)) = bd.obtener_ajuste("app_settings") {

@@ -132,4 +132,5 @@ export const DEFAULT_APP_SETTINGS = {
   preferredLocale: 'es_MX',
   overlayEnabled: true,
   lowResourceMode: false,
+  tftPreviewMode: false,
 };

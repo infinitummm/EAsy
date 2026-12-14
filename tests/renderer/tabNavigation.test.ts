@@ -44,14 +44,20 @@ describe('Resiliencia de Navegación y Prevención de Pantalla Azul', () => {
       expect(mergeSettings('invalido' as any)).toEqual(DEFAULT_APP_SETTINGS);
     });
 
-    it('incluye overlayEnabled=true y lowResourceMode=false por defecto y permite sobreescribirlos', () => {
+    it('incluye overlayEnabled=true, lowResourceMode=false y tftPreviewMode=false por defecto y permite sobreescribirlos', () => {
       const merged = mergeSettings({});
       expect(merged.overlayEnabled).toBe(true);
       expect(merged.lowResourceMode).toBe(false);
+      expect(merged.tftPreviewMode).toBe(false);
 
-      const custom = mergeSettings({ overlayEnabled: false, lowResourceMode: true });
+      const custom = mergeSettings({
+        overlayEnabled: false,
+        lowResourceMode: true,
+        tftPreviewMode: true,
+      });
       expect(custom.overlayEnabled).toBe(false);
       expect(custom.lowResourceMode).toBe(true);
+      expect(custom.tftPreviewMode).toBe(true);
     });
   });
 

@@ -8,6 +8,8 @@ import type {
   TipoModo,
 } from '@shared/types';
 import { getChampionById } from '@shared/champions';
+import { formatTftAugmentPickRate, normalizeTftAugmentTier } from '@shared/tftMeta';
+import { TftOverlayPanel } from './TftOverlayPanel';
 
 const getApi = () => (typeof window !== 'undefined' ? (window.api || window.electronAPI) : undefined);
 
@@ -248,7 +250,7 @@ export function OverlayApp() {
 
   // Cargar datos de mejoras si no están cargados o cambió el modo
   useEffect(() => {
-    if (activeChampionId > 0) {
+    if (activeChampionId > 0 && state.gameMode !== 'tft') {
       const api = getApi();
       const modoConsulta: TipoModo =
         state.gameMode === 'arena' || state.gameMode === 'aram_mayhem'
@@ -289,6 +291,96 @@ export function OverlayApp() {
   // Cartas reales leídas por OCR (NUNCA inventar 3 cartas si OCR no está en pantalla)
   const displayCards = cards;
   const cantidadCartasReconocidas = displayCards.filter((c) => c !== null).length;
+
+  // Modo Teamfight Tactics:
+  // 1) Cuando aparecen las 3 cartas de aumentos -> badges click-through S..B + Pickrate % encima de cada carta
+  // 2) En el resto de la partida -> panel acoplado compacto de composiciones meta
+  if (state.gameMode === 'tft' && state.visible) {
+    if (state.tftAugmentActive && cantidadCartasReconocidas >= 2) {
+      const tftCardPositions = [
+        { left: '30.8%', top: '23.0%', index: 1 as const },
+        { left: '50.0%', top: '23.0%', index: 2 as const },
+        { left: '69.2%', top: '23.0%', index: 3 as const },
+      ];
+
+      return (
+        <div
+          className="w-screen h-screen relative pointer-events-none select-none overflow-hidden bg-transparent"
+          style={{ background: 'transparent', backgroundColor: 'transparent' }}
+        >
+          {tftCardPositions.map((pos, i) => {
+            const card = displayCards[i];
+            if (!card) return null;
+
+            const slotData = cardSlots[i];
+            const leftPct = slotData?.posXPct ? `${slotData.posXPct}%` : pos.left;
+            const topPct = slotData?.posYPct ? `${slotData.posYPct}%` : pos.top;
+            const displayName = card.nameEsMx || card.nameEs || card.name;
+            const tftTier = normalizeTftAugmentTier(card.tier);
+            const pickRateText = formatTftAugmentPickRate(card.pickRate);
+            const isBest = bestCardIndex === pos.index;
+
+            return (
+              <div
+                key={pos.index}
+                style={{
+                  position: 'absolute',
+                  left: leftPct,
+                  top: topPct,
+                  transform: 'translate(-50%, -50%)',
+                }}
+                className="pointer-events-none flex flex-col items-center gap-1 z-40 select-none"
+              >
+                {isBest && (
+                  <div
+                    className="px-2.5 py-0.5 bg-[#00E5FF] text-[#030814] text-[10px] font-black tracking-widest uppercase border border-white/90 shadow-[0_0_12px_rgba(0,229,255,0.85)]"
+                    style={{ clipPath: 'polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%)' }}
+                  >
+                    ★ MEJOR OPCIÓN TFT
+                  </div>
+                )}
+
+                <div
+                  className={`flex items-center gap-2.5 px-3 py-1.5 rounded border ${
+                    isBest
+                      ? 'bg-[#041028]/96 border-[#00E5FF] shadow-[0_0_16px_rgba(0,229,255,0.45)]'
+                      : 'bg-[#041028]/94 border-[#1D4E9E]/90 shadow-[0_2px_10px_rgba(0,0,0,0.85)]'
+                  }`}
+                >
+                  <TierShield tier={tftTier} />
+                  <div className="flex flex-col">
+                    <div className="flex items-center gap-2">
+                      <span className="text-[15px] font-black text-white leading-none">
+                        Tier {tftTier}
+                      </span>
+                      <span className="text-[11px] font-extrabold text-[#00E5FF] leading-none font-mono">
+                        Pick {pickRateText}
+                      </span>
+                    </div>
+                    <span
+                      className="text-[11px] font-semibold text-slate-100 tracking-wide truncate max-w-[175px] mt-0.5"
+                      title={displayName}
+                    >
+                      {displayName}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      );
+    }
+
+    return (
+      <TftOverlayPanel
+        collapsed={Boolean(state.tftCollapsed)}
+        clickThrough={Boolean(state.tftClickThrough)}
+        dockSide={state.tftDockSide || 'left'}
+        pinnedDeckId={state.tftPinnedDeckId || null}
+      />
+    );
+  }
 
   // Si está oculto o colapsado, no renderizar nada
   if (!state.visible || collapsed) {

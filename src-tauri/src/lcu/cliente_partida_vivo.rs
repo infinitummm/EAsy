@@ -160,7 +160,9 @@ impl ClientePartidaVivo {
             .unwrap_or("");
 
         let modo_upper = modo_crudo.to_uppercase();
-        let modo_normalizado = if modo_upper.contains("CHERRY") || modo_upper.contains("ARENA") {
+        let modo_normalizado = if modo_upper == "TFT" || modo_upper.contains("TEAMFIGHT") {
+            Some("tft".to_string())
+        } else if modo_upper.contains("CHERRY") || modo_upper.contains("ARENA") {
             Some("arena".to_string())
         } else if modo_upper.contains("KIWI") || modo_upper.contains("MAYHEM") {
             Some("aram_mayhem".to_string())

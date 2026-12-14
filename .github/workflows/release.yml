@@ -48,14 +48,16 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           tagName: v__VERSION__
-          releaseName: EAsy v__VERSION__ — Auto-Updater Nativo y Sincronización Continua
+          releaseName: EAsy v__VERSION__ — Integración Completa de Teamfight Tactics (TFT)
           releaseDraft: false
           prerelease: false
           releaseBody: |
             ## Novedades de EAsy v__VERSION__
 
-            - **Auto-Updater Directo vía GitHub Releases**: EAsy verifica automáticamente nuevas versiones al iniciar y te permite descargar e instalar la actualización con un clic.
-            - **Sincronización Adaptativa y Validación de Caché**: Validación automática por integridad SHA-1 y refresco periódico en segundo plano para mantener la compatibilidad con cada parche de League of Legends.
-            - **Mejoras de Estabilidad y Tiempos LCU**: Detección y sincronización de sesión más precisa y pruebas CI optimizadas.
+            - **Detección del Cliente Independiente de TFT + TFT en LoL (LCU)**: Reconoce automáticamente `TFTClient-Win64-Shipping.exe` / `TFTClient.exe` sin bucles de PowerShell y colas TFT clásicas.
+            - **Auto-Accept Seguro para TFT**: Acepta automáticamente partidas encontradas tanto en el cliente independiente de TFT (vía monitoreo de `TFT.log` + OCR/Win32 sin inyección) como en el cliente tradicional.
+            - **Overlay de Composiciones Meta en Tiempo Real (`Ctrl+Shift+T`)**: Sincronizado automáticamente al Set y Parche vigente desde OP.GG + Riot Data Dragon, con tablero 7×4, objetos BIS con recetas, transiciones Early/Mid/Final, Modo Fantasma y copia de Team Code en 1 clic.
+            - **Overlay Automático de Aumentos de TFT en Pantalla**: Al aparecer las 3 cartas de aumentos en partida, muestra encima de cada carta su **Tier (`S` a `B`)** y su **% de Pickrate** en modo 100% click-through y sin parpadeo.
+            - **Interfaz Contextual Ultraligera**: La pestaña de TFT aparece únicamente cuando se detecta TFT para mantener limpia la interfaz de LoL, reutilizando la misma ventana overlay sin procesos WebView2 adicionales.
 
             > Revisa los assets adjuntos para descargar el instalador `EAsy___VERSION___x64-setup.exe`.

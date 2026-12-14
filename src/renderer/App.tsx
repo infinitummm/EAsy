@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, Suspense } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef, Suspense } from 'react';
 import {
   Activity,
   Sword,
@@ -9,14 +9,17 @@ import {
   Zap,
   CheckCircle2,
   X,
+  Crown,
 } from 'lucide-react';
 import type {
   LcuConnectionState,
   GameflowPhase,
   ChampSelectSession,
   AppSettings,
+  TftClientState,
 } from '../shared/types';
 import { DEFAULT_APP_SETTINGS } from '../shared/constants';
+import { DEFAULT_TFT_CLIENT_STATE, shouldShowTftTab } from '../shared/tftMeta';
 import { IPC_CHANNELS } from '../shared/events';
 import { formatDisplayPatch } from '../shared/patchUtils';
 import { getChampionById } from '../shared/champions';
@@ -39,8 +42,11 @@ const ProfileView = React.lazy(() =>
 const SettingsView = React.lazy(() =>
   import('./views/SettingsView').then((m) => ({ default: m.SettingsView }))
 );
+const TftView = React.lazy(() =>
+  import('./views/TftView').then((m) => ({ default: m.TftView }))
+);
 
-export type TabId = 'dashboard' | 'champ-select' | 'matchup' | 'profile' | 'settings';
+export type TabId = 'dashboard' | 'champ-select' | 'matchup' | 'profile' | 'settings' | 'tft';
 
 export function mergeSettings(loaded: any): AppSettings {
   if (!loaded || typeof loaded !== 'object') {
@@ -67,6 +73,7 @@ export function mergeSettings(loaded: any): AppSettings {
     },
     overlayEnabled: loaded.overlayEnabled ?? DEFAULT_APP_SETTINGS.overlayEnabled,
     lowResourceMode: loaded.lowResourceMode ?? DEFAULT_APP_SETTINGS.lowResourceMode,
+    tftPreviewMode: loaded.tftPreviewMode ?? DEFAULT_APP_SETTINGS.tftPreviewMode,
   };
 }
 
@@ -98,9 +105,11 @@ export function App() {
   const [gameflow, setGameflow] = useState<GameflowPhase>('None');
   const [champSelectSession, setChampSelectSession] = useState<ChampSelectSession | null>(null);
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_APP_SETTINGS);
+  const [tftState, setTftState] = useState<TftClientState>(DEFAULT_TFT_CLIENT_STATE);
+  const prevTftDetectedRef = useRef<boolean>(false);
   const [autoAcceptEnabled, setAutoAcceptEnabled] = useState(false);
   const [autoAcceptDelay, setAutoAcceptDelay] = useState(2);
-  const [appVersion, setAppVersion] = useState('v2.2.4');
+  const [appVersion, setAppVersion] = useState('v2.3.0');
   const [patchVersion, setPatchVersion] = useState('16.24.1');
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [showAbout, setShowAbout] = useState(false);
@@ -142,12 +151,13 @@ export function App() {
       const api = window.api;
       if (!api) return;
 
-      const [stateRes, settingsRes, aaRes, versionRes, patchRes] = await Promise.allSettled([
+      const [stateRes, settingsRes, aaRes, versionRes, patchRes, tftRes] = await Promise.allSettled([
         api.getLcuState(),
         api.getSettings(),
         api.getAutoAcceptStatus?.() ?? Promise.resolve(null),
-        api.getAppVersion?.() ?? Promise.resolve('2.2.4'),
+        api.getAppVersion?.() ?? Promise.resolve('2.3.0'),
         api.getPatchVersion?.() ?? Promise.resolve('16.24.1'),
+        api.getTftState?.() ?? Promise.resolve(DEFAULT_TFT_CLIENT_STATE),
       ]);
 
       if (stateRes.status === 'fulfilled' && stateRes.value) {
@@ -170,6 +180,14 @@ export function App() {
       }
       if (patchRes.status === 'fulfilled' && patchRes.value) {
         setPatchVersion(String(patchRes.value));
+      }
+      if (tftRes.status === 'fulfilled' && tftRes.value) {
+        const nextTft = { ...DEFAULT_TFT_CLIENT_STATE, ...(tftRes.value as TftClientState) };
+        setTftState(nextTft);
+        if (nextTft.detected && !prevTftDetectedRef.current) {
+          setActiveTab('tft');
+        }
+        prevTftDetectedRef.current = Boolean(nextTft.detected);
       }
 
       // Sincronización no bloqueante de Data Dragon y catálogo
@@ -229,6 +247,16 @@ export function App() {
       });
     });
 
+    const unsubTft = api.onTftStateChanged?.((next: TftClientState) => {
+      if (!next) return;
+      const mergedTft = { ...DEFAULT_TFT_CLIENT_STATE, ...next };
+      setTftState(mergedTft);
+      if (mergedTft.detected && !prevTftDetectedRef.current) {
+        setActiveTab('tft');
+      }
+      prevTftDetectedRef.current = Boolean(mergedTft.detected);
+    });
+
     // Polling de respaldo ultra-espaciado (12s) y pausado cuando la ventana está oculta
     const interval = setInterval(() => {
       if (typeof document !== 'undefined' && document.hidden) return;
@@ -243,6 +271,7 @@ export function App() {
       if (typeof unsubAa1 === 'function') unsubAa1();
       if (typeof unsubAa2 === 'function') unsubAa2();
       if (typeof unsubAction === 'function') unsubAction();
+      if (typeof unsubTft === 'function') unsubTft();
     };
   }, [fetchInitialData, applyLcuInfo]);
 
@@ -356,6 +385,28 @@ export function App() {
 
   const isLcuConnected = lcuState === 'connected';
   const toastChamp = toast?.championId ? getChampionById(toast.championId) : null;
+  const showTftTab = shouldShowTftTab(tftState, settings);
+
+  // Si TFT se cierra y no hay modo vista previa, volver automáticamente a Comando para mantener limpio LoL
+  useEffect(() => {
+    if (!showTftTab && activeTab === 'tft') {
+      setActiveTab('dashboard');
+    }
+  }, [showTftTab, activeTab]);
+
+  const visibleNavItems = useMemo(() => {
+    if (!showTftTab) return NAV_ITEMS;
+    return [
+      ...NAV_ITEMS,
+      {
+        id: 'tft' as TabId,
+        num: '06',
+        label: 'TFT META',
+        sublabel: tftState.detected ? 'Cliente & Overlay' : 'Vista Previa TFT',
+        icon: Crown,
+      },
+    ];
+  }, [showTftTab, tftState.detected]);
 
   return (
     <div
@@ -417,12 +468,14 @@ export function App() {
           </div>
         </div>
 
-        {/* Navegación principal estilo menú P3R (01..05 angulados) */}
+        {/* Navegación principal estilo menú P3R (01..05, y 06 TFT solo cuando TFT está activo) */}
         <nav className="relative z-10 flex-1 py-4 pl-4 pr-3.5 space-y-2.5 overflow-y-auto custom-scrollbar">
-          {NAV_ITEMS.map((item) => {
+          {visibleNavItems.map((item) => {
             const Icon = item.icon;
             const isActive = activeTab === item.id;
-            const showDraftPulse = item.id === 'champ-select' && gameflow === 'ChampSelect';
+            const showDraftPulse =
+              (item.id === 'champ-select' && gameflow === 'ChampSelect') ||
+              (item.id === 'tft' && tftState.detected);
 
             return (
               <button
@@ -632,6 +685,16 @@ export function App() {
                   lcuState={lcuState}
                   patchVersion={patchVersion}
                   displayPatch={displayPatch}
+                />
+              )}
+
+              {activeTab === 'tft' && showTftTab && (
+                <TftView
+                  tftState={tftState}
+                  autoAcceptEnabled={autoAcceptEnabled}
+                  autoAcceptDelay={autoAcceptDelay}
+                  onToggleAutoAccept={handleToggleAutoAccept}
+                  onChangeDelay={handleChangeAutoAcceptDelay}
                 />
               )}
             </Suspense>

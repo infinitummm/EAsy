@@ -6,6 +6,7 @@ pub mod ocr;
 pub mod overlay;
 pub mod comandos;
 pub mod servicios;
+pub mod tft;
 
 use bd::AlmacenamientoBd;
 use comandos::*;
@@ -19,6 +20,7 @@ use ocr::detector_panel_aumentos::{
 use ocr::detector_aumentos_pantalla::escanear_tres_cartas_en_pantalla;
 use overlay::GestorOverlay;
 use servicios::{AutoAcceptService, ChampSelectService, GestorAjustes};
+use tft::TftService;
 use std::sync::Arc;
 use std::time::Duration;
 use tauri::{Emitter, Manager};
@@ -113,12 +115,31 @@ pub fn run() {
     {
         use tauri_plugin_global_shortcut::{Code, Modifiers, Shortcut, ShortcutState};
         let overlay_shortcut = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::KeyO);
+        let tft_overlay_shortcut = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::KeyT);
         builder = builder.plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(move |app, sc, event| {
-                    if sc == &overlay_shortcut && event.state() == ShortcutState::Pressed {
+                    if event.state() != ShortcutState::Pressed {
+                        return;
+                    }
+                    if sc == &tft_overlay_shortcut {
                         if let Some(st) = app.try_state::<EstadoApp>() {
-                            st.gestor_overlay.toggle();
+                            let tft_svc = st.tft_service.clone();
+                            tauri::async_runtime::spawn(async move {
+                                let _ = tft_svc.alternar_overlay_tft().await;
+                            });
+                        }
+                    } else if sc == &overlay_shortcut {
+                        if let Some(st) = app.try_state::<EstadoApp>() {
+                            let ov_mode = st.gestor_overlay.obtener_estado().mode;
+                            if ov_mode == "tft" {
+                                let tft_svc = st.tft_service.clone();
+                                tauri::async_runtime::spawn(async move {
+                                    let _ = tft_svc.alternar_overlay_tft().await;
+                                });
+                            } else {
+                                st.gestor_overlay.toggle();
+                            }
                         }
                     }
                 })
@@ -134,7 +155,9 @@ pub fn run() {
             {
                 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut};
                 let overlay_shortcut = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::KeyO);
+                let tft_overlay_shortcut = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::KeyT);
                 let _ = app.global_shortcut().register(overlay_shortcut);
+                let _ = app.global_shortcut().register(tft_overlay_shortcut);
             }
             let gestor_overlay = GestorOverlay::nuevo(handle.clone());
 
@@ -152,6 +175,15 @@ pub fn run() {
                 handle.clone(),
             ));
 
+            let tft_service = Arc::new(TftService::nuevo(
+                bd.clone(),
+                http_client.clone(),
+                gestor_ajustes.clone(),
+                gestor_overlay.clone(),
+                handle.clone(),
+            ));
+            tft_service.clone().iniciar_monitor_tft();
+
             let estado_app = EstadoApp {
                 bd: bd.clone(),
                 http_client: http_client.clone(),
@@ -162,6 +194,7 @@ pub fn run() {
                 gestor_ajustes: gestor_ajustes.clone(),
                 auto_accept: auto_accept.clone(),
                 champ_select: champ_select.clone(),
+                tft_service: tft_service.clone(),
             };
 
             app.manage(estado_app);
@@ -186,6 +219,7 @@ pub fn run() {
             let vivo_c = partida_vivo.clone();
             let gestor_o = gestor_overlay.clone();
             let gestor_aj_c = gestor_ajustes.clone();
+            let tft_c = tft_service.clone();
             let handle_c = handle.clone();
 
             tauri::async_runtime::spawn(async move {
@@ -218,6 +252,7 @@ pub fn run() {
 
                     // 1. Detección ligera sin lanzar PowerShell en bucle cuando LoL está cerrado
                     if !lcu_c.esta_conectado().await {
+                        tft_c.actualizar_desde_lcu(false, "None").await;
                         let ruta_manual = ajustes_actuales.league_installation_path.clone();
                         let permitir_ps = ultimo_ps_check.elapsed() >= Duration::from_secs(15);
                         if permitir_ps {
@@ -241,11 +276,21 @@ pub fn run() {
                         }
                     } else if ticks % 4 == 0 {
                         let _ = lcu_c.validar_conexion().await;
-                        if lcu_c.obtener_modo_actual().await.is_none() {
-                            if let Some(m) = lcu::detectar_modo_en_lcu(&lcu_c).await {
+                        if let Some(m) = lcu::detectar_modo_en_lcu(&lcu_c).await {
+                            let prev_m = lcu_c.obtener_modo_actual().await;
+                            if prev_m.as_deref() != Some(m.as_str()) {
                                 lcu_c.actualizar_modo(Some(m.clone())).await;
-                                gestor_o.set_modo(&m);
+                                if m != "tft" {
+                                    gestor_o.set_modo(&m);
+                                }
                                 let _ = handle_c.emit("lcu:game-mode-changed", &m);
+                            }
+                            let gf = lcu_c.obtener_fase_actual().await;
+                            tft_c.actualizar_desde_lcu(m == "tft", &gf).await;
+                        } else {
+                            let gf = lcu_c.obtener_fase_actual().await;
+                            if gf == "None" {
+                                tft_c.actualizar_desde_lcu(false, &gf).await;
                             }
                         }
                     }
@@ -260,7 +305,15 @@ pub fn run() {
                         en_partida = true;
                         let snap = vivo_c.obtener_instantanea().await;
                         let lcu_mode = lcu_c.obtener_modo_actual().await;
-                        if snap.activo {
+                        if lcu_mode.as_deref() == Some("tft") || snap.modo.as_deref() == Some("tft") {
+                            tft_c.actualizar_desde_lcu(true, "InProgress").await;
+                            if let Some(rect) = client_rect {
+                                let ov = gestor_o.obtener_estado();
+                                if ov.visible && ov.mode == "tft" {
+                                    gestor_o.sincronizar_tft_docked_rect(rect, ov.tft_collapsed);
+                                }
+                            }
+                        } else if snap.activo {
                             if let Some(j) = &snap.jugador {
                                 let champ_nombre = j.champion_name.as_deref().unwrap_or("Desconocido");
                                 let champ_id = crate::lcu::resolver_id_campeon_por_nombre(champ_nombre);
@@ -527,7 +580,10 @@ pub fn run() {
                                 }
                             }
                         }
-                    } else if gestor_o.obtener_estado().visible && (!en_partida || !gestor_o.es_apertura_manual()) {
+                    } else if gestor_o.obtener_estado().visible
+                        && gestor_o.obtener_estado().mode != "tft"
+                        && (!en_partida || !gestor_o.es_apertura_manual())
+                    {
                         fallos_visibilidad_consecutivos = 0;
                         ultima_firma_banda = 0;
                         gestor_o.hide();
@@ -582,7 +638,13 @@ pub fn run() {
             ai_validate_key,
             riot_validate_key,
             riot_sync_account,
-            riot_get_profile
+            riot_get_profile,
+            tft_get_state,
+            tft_get_meta_comps,
+            tft_set_overlay_visible,
+            tft_set_overlay_layout,
+            tft_set_pinned_deck,
+            tft_get_augments_tierlist
         ])
         .build(tauri::generate_context!())
         .expect("error al iniciar aplicación Tauri")

@@ -73,6 +73,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [patchVersion, setPatchVersion] = useState<string>(propPatchVersion || '16.24.1');
   const [lowResourceMode, setLowResourceMode] = useState<boolean>(Boolean(settings?.lowResourceMode));
   const [overlayEnabled, setOverlayEnabled] = useState<boolean>(settings?.overlayEnabled ?? true);
+  const [tftPreviewMode, setTftPreviewMode] = useState<boolean>(Boolean(settings?.tftPreviewMode));
   const [championsCount, setChampionsCount] = useState<number>(() => obtenerTodosLosCampeones().length);
   const [catalogChampions, setCatalogChampions] = useState<ChampionInfo[]>(() => obtenerTodosLosCampeones());
   const [refreshingData, setRefreshingData] = useState<boolean>(false);
@@ -246,6 +247,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       allowAiChoiceTop3,
       lowResourceMode,
       overlayEnabled,
+      tftPreviewMode,
       leagueInstallationPath: leaguePath.trim(),
       apiKeys: {
         ...(settings?.apiKeys || {}),
@@ -593,10 +595,31 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             />
             <div>
               <div className="text-xs font-black text-white uppercase font-p3r-head">
-                Overlay &amp; OCR de Aumentos (Arena / ARAM Caos)
+                Overlay &amp; OCR de Aumentos (Arena / ARAM Caos) + TFT
               </div>
               <p className="text-[11px] text-[#92B8E6] mt-1">
-                Solo captura pantalla durante partidas de Arena o ARAM Caos. Desactívalo si juegas solo Grieta del Invocador para 0% consumo de captura.
+                Solo activa OCR en Arena/ARAM Caos y el overlay acoplado al entrar en TFT. Desactívalo para 0% overlay en partida.
+              </p>
+            </div>
+          </label>
+
+          <label className="bg-[#031233] p-4 border border-[#1C54C7] hover:border-[#1CE8FF] p3r-cut-tr flex items-start space-x-3 cursor-pointer transition-colors md:col-span-2">
+            <input
+              type="checkbox"
+              checked={tftPreviewMode}
+              onChange={(e) => {
+                const next = e.target.checked;
+                setTftPreviewMode(next);
+                onSaveSettings({ tftPreviewMode: next });
+              }}
+              className="w-4 h-4 mt-0.5 accent-[#1CE8FF]"
+            />
+            <div>
+              <div className="text-xs font-black text-white uppercase font-p3r-head">
+                Mostrar pestaña TFT sin abrir el cliente (Vista Previa)
+              </div>
+              <p className="text-[11px] text-[#92B8E6] mt-1">
+                Por defecto la sección TFT solo aparece automáticamente al detectar el cliente de Teamfight Tactics para mantener limpia la interfaz de LoL.
               </p>
             </div>
           </label>

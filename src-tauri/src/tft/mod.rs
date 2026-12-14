@@ -671,7 +671,7 @@ impl TftService {
         self.afk_accepted_flag.store(false, Ordering::SeqCst);
 
         let svc = self.clone();
-        tokio::spawn(async move {
+        tauri::async_runtime::spawn(async move {
             let ajustes = svc.gestor_ajustes.obtener().await;
             if !ajustes.auto_accept.enabled {
                 return;
@@ -764,7 +764,7 @@ impl TftService {
     pub fn iniciar_monitor_tft(self: Arc<Self>) {
         self.clone().iniciar_monitor_aumentos_tft();
 
-        tokio::spawn(async move {
+        tauri::async_runtime::spawn(async move {
             let mut log_offset: u64 = 0;
             let mut log_inicializado = false;
             let mut prev_pid: u32 = 0;
@@ -830,7 +830,7 @@ impl TftService {
 
                             // Pre-calentar meta y catálogo de aumentos TFT en segundo plano sin bloquear el loop
                             let svc_prewarm = self.clone();
-                            tokio::spawn(async move {
+                            tauri::async_runtime::spawn(async move {
                                 let _ = svc_prewarm.obtener_meta(false).await;
                                 let _ = svc_prewarm.obtener_aumentos_tft(false).await;
                             });
@@ -991,7 +991,7 @@ impl TftService {
     /// Detector OCR ultraligero de las 3 cartas de aumentos de TFT durante `InGame`
     /// (funciona tanto en el cliente independiente de TFT como en TFT desde el cliente clásico de LoL).
     fn iniciar_monitor_aumentos_tft(self: Arc<Self>) {
-        tokio::spawn(async move {
+        tauri::async_runtime::spawn(async move {
             let mut ultima_firma_banda: u64 = 0;
             let mut fallos_visibilidad: u8 = 0;
             let mut ultimo_escaneo_seguridad = std::time::Instant::now() - Duration::from_secs(10);

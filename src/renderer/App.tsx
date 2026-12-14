@@ -109,7 +109,7 @@ export function App() {
   const prevTftDetectedRef = useRef<boolean>(false);
   const [autoAcceptEnabled, setAutoAcceptEnabled] = useState(false);
   const [autoAcceptDelay, setAutoAcceptDelay] = useState(2);
-  const [appVersion, setAppVersion] = useState('v2.3.0');
+  const [appVersion, setAppVersion] = useState('v2.3.1');
   const [patchVersion, setPatchVersion] = useState('16.24.1');
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [showAbout, setShowAbout] = useState(false);
@@ -155,7 +155,7 @@ export function App() {
         api.getLcuState(),
         api.getSettings(),
         api.getAutoAcceptStatus?.() ?? Promise.resolve(null),
-        api.getAppVersion?.() ?? Promise.resolve('2.3.0'),
+        api.getAppVersion?.() ?? Promise.resolve('2.3.1'),
         api.getPatchVersion?.() ?? Promise.resolve('16.24.1'),
         api.getTftState?.() ?? Promise.resolve(DEFAULT_TFT_CLIENT_STATE),
       ]);

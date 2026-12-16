@@ -38,6 +38,13 @@
     Delete "$LOCALAPPDATA\EAsy\easy-app.exe"
   ${EndIf}
   Delete "$DESKTOP\EAsy.lnk"
+
+  ; 6. Eliminar restos legacy de integracion ROSE / Pengu Loader (IFEO y carpeta engine)
+  nsExec::Exec 'reg delete "HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\LeagueClientUx.exe" /v Debugger /f /reg:64'
+  nsExec::Exec 'reg delete "HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\LeagueClientUx.exe" /v Debugger /f /reg:32'
+  RMDir /r "$LOCALAPPDATA\EAsy\engine"
+  RMDir /r "$LOCALAPPDATA\Rose"
+  RMDir /r "$APPDATA\Rose"
 !macroend
 
 !macro NSIS_HOOK_POSTINSTALL

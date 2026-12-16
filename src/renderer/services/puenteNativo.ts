@@ -228,10 +228,10 @@ export function crearPuenteNativo() {
         try {
           return await invoke('app_get_version');
         } catch {
-          return '2.3.1';
+          return '2.3.2';
         }
       }
-      return '2.3.1';
+      return '2.3.2';
     },
 
     checkForUpdates: async () => {
@@ -239,10 +239,10 @@ export function crearPuenteNativo() {
         try {
           return await invoke('app_check_update');
         } catch {
-          return { available: false, currentVersion: '2.3.1', latestVersion: '2.3.1' };
+          return { available: false, currentVersion: '2.3.2', latestVersion: '2.3.2' };
         }
       }
-      return { available: false, currentVersion: '2.3.1', latestVersion: '2.3.1' };
+      return { available: false, currentVersion: '2.3.2', latestVersion: '2.3.2' };
     },
 
     installUpdate: async (downloadUrl?: string, assetName?: string) => {

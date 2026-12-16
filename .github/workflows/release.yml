@@ -48,16 +48,15 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           tagName: v__VERSION__
-          releaseName: EAsy v__VERSION__ — Integración Completa de Teamfight Tactics (TFT)
+          releaseName: EAsy v__VERSION__ — Limpio sin ROSE (100% compatible con Vanguard)
           releaseDraft: false
           prerelease: false
           releaseBody: |
             ## Novedades de EAsy v__VERSION__
 
-            - **Detección del Cliente Independiente de TFT + TFT en LoL (LCU)**: Reconoce automáticamente `TFTClient-Win64-Shipping.exe` / `TFTClient.exe` sin bucles de PowerShell y colas TFT clásicas.
-            - **Auto-Accept Seguro para TFT**: Acepta automáticamente partidas encontradas tanto en el cliente independiente de TFT (vía monitoreo de `TFT.log` + OCR/Win32 sin inyección) como en el cliente tradicional.
-            - **Overlay de Composiciones Meta en Tiempo Real (`Ctrl+Shift+T`)**: Sincronizado automáticamente al Set y Parche vigente desde OP.GG + Riot Data Dragon, con tablero 7×4, objetos BIS con recetas, transiciones Early/Mid/Final, Modo Fantasma y copia de Team Code en 1 clic.
-            - **Overlay Automático de Aumentos de TFT en Pantalla**: Al aparecer las 3 cartas de aumentos en partida, muestra encima de cada carta su **Tier (`S` a `B`)** y su **% de Pickrate** en modo 100% click-through y sin parpadeo.
-            - **Interfaz Contextual Ultraligera**: La pestaña de TFT aparece únicamente cuando se detecta TFT para mantener limpia la interfaz de LoL, reutilizando la misma ventana overlay sin procesos WebView2 adicionales.
+            - **Eliminación completa de ROSE / Pengu Loader**: Se removió por completo el módulo `client_sync`, la modificación de archivos WAD de League of Legends, el hook de registro IFEO y sus dependencias (`walkdir`, `hex`, `sha1`, `sha2`, `zip`, `zstd`, `xxhash-rust`).
+            - **Sin elevación de administrador ni hooks**: Eliminado el manifiesto `requireAdministrator` — EAsy vuelve a ejecutarse como aplicación de usuario estándar sin inyección ni parches sobre el juego.
+            - **Limpieza automática al instalar**: El instalador limpia automáticamente carpetas residuales (`%LOCALAPPDATA%\EAsy\engine`, `%LOCALAPPDATA%\Rose`) y la entrada legacy de `LeagueClientUx.exe` en IFEO.
+            - **Todas las funciones de LoL y TFT intactas**: Estética P3R, meta OP.GG, runas, auto-accept, overlay de Arena/ARAM Caos, auto-updater de GitHub e integración completa de Teamfight Tactics (`v2.3.1`).
 
             > Revisa los assets adjuntos para descargar el instalador `EAsy___VERSION___x64-setup.exe`.
